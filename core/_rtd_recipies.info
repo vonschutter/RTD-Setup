@@ -34,9 +34,8 @@
 #	  _rtd_library   -- contain usefull admin functions for scripts, such as "how to install software" on different systems.
 #	  _rtd_recipies  -- contain software installation and configuration "recipies".
 #
-#	Use InstallSoftwareFromRepo, check_dependencies,   ,   
-#	to install software as a general rule. These functions will make it simple to add software no matter what the underlying
-#	distribution package managment is.
+#	Use software::check_native_package_dependency for required native packages.
+#	Use software::add_native_package for optional, best-effort native requests.
 #
 #	Only make special cases for packages that are not distributed in the distributions own repositories os as snaps or
 #	flatpaks; for example if you must download from a vendors web site (like for example Google Chrome). In such a case
@@ -169,7 +168,7 @@
 #
 # 			# Install software with distribution package manager (Agnostic)
 # 			for i in package1 package2 package3 ; do
-# 			     InstallSoftwareFromRepo $i
+# 			     software::check_native_package_dependency $i
 # 			done
 #
 # 			# Install flatpaks:
@@ -510,7 +509,7 @@ recipe:_Media:_Streaming_Servers () {
 
 	# To install the server part on another computer please follow the instructions on the 
 	# PLEX website: https://www.plex.tv/media-server-downloads/#plex-media-server
-	software::from_snapcraft plexmediaserver $1
+	software::from_snapcraft.io plexmediaserver "$@"
 }
 
 
@@ -531,7 +530,7 @@ recipe:_Media:_Players () {
 	# most multimedia files as well as DVDs, Audio CDs, VCDs, and various streaming protocols.
 	# If you prefer to have VLC install from you repository you may comment out the line below. 
 	# However, some distributions remove all the usefull codecs so VLC may not work fully. 
-	# InstallSoftwareFromRepo vlc
+	# software::check_native_package_dependency vlc
 	software::from_flathub.org org.videolan.VLC $1
 
 	# Celluloid is a simple GTK+ frontend for mpv. It is designed to be easy to use and integrate well with the desktop.
@@ -745,24 +744,32 @@ recipe:_Top_Curated_Games_for_Linux () {
 
 	# Install Valves Steam Client for gaming: gives access to thousands of commercial games.
 	
-	if InstallSoftwareFromRepo steam; then
-	package_url=""
-		if command -v rpm &> /dev/null; then
-			package_url="https://steamcdn-a.akamaihd.net/client/installer/steam.rpm"
-		elif command -v apt &> /dev/null; then
-			package_url="https://steamcdn-a.akamaihd.net/client/installer/steam.deb"
+	# Removal must never fall through to either installation path.
+	if [[ "${1:-}" == --remove ]]; then
+		if software::is_native_package_installed steam; then
+			software::remove_native_software_package steam || return "$?"
 		fi
-    
-		if [ -n "$package_url" ]; then
-			software::vendor_download_and_install "$package_url"
-		else
-			distribution=$(lsb_release -sd)
-			write_error "I am not sure how to find the Steam download for $distribution." \
-			"Please try to download it manually and install it from the website:" \
-			"https://store.steampowered.com/about/"
-		fi
-    	fi
-    
+		return 0
+	fi
+	# The strict helper treats an existing installation as success and verifies new installs.
+	if software::check_native_package_dependency steam; then
+		return 0
+	fi
+	local package_url="" distribution
+	if command -v rpm &>/dev/null; then
+		package_url="https://steamcdn-a.akamaihd.net/client/installer/steam.rpm"
+	elif command -v apt &>/dev/null; then
+		package_url="https://steamcdn-a.akamaihd.net/client/installer/steam.deb"
+	fi
+	if [[ -n "$package_url" ]]; then
+		software::vendor_download_and_install "$package_url" || return "$?"
+	else
+		distribution=$(lsb_release -sd 2>/dev/null || echo "this distribution")
+		write_error "Unable to find a Steam download for $distribution. See https://store.steampowered.com/about/"
+		return 1
+	fi
+	return 0
+
 }
 
 
@@ -1342,16 +1349,18 @@ recipe:_CLOUD:_Dropbox_Cloud_Storage (){
 	write_status "Installing Dropbox Cloud Storage Sync..."
 	if hash apt &>/dev/null; then
 		write_warning "Please NOTE that Doropox only supports Ubuntu"
-		software::vendor_download_and_install https://www.dropbox.com/download?dl=packages/ubuntu/dropbox_2022.12.05_amd64.deb
-		InstallSoftwareFromRepo nautilus-dropbox
+		software::vendor_download_and_install https://www.dropbox.com/download?dl=packages/ubuntu/dropbox_2022.12.05_amd64.deb || return "$?"
+		software::check_native_package_dependency nautilus-dropbox
 	elif hash dnf &>/dev/null; then
-		software::vendor_download_and_install https://www.dropbox.com/download?dl=packages/fedora/nautilus-dropbox-2022.12.05-1.fedora.x86_64.rpm
-		InstallSoftwareFromRepo nautilus-dropbox
+		software::vendor_download_and_install https://www.dropbox.com/download?dl=packages/fedora/nautilus-dropbox-2022.12.05-1.fedora.x86_64.rpm || return "$?"
+		software::check_native_package_dependency nautilus-dropbox
 	elif hash zypper &>/dev/null; then
 		write_error "SUSE is not supported by Dropbox. You may try to download and compile it yourself
 		at: https://help.dropbox.com/installs/linux-commands"
+		return 1
 	else 
 		write_error "Dropox does not seem to have been installed..."
+		return 1
 	fi
 }
 
@@ -1410,10 +1419,10 @@ recipe:_RDP:_Citrix_App (){
 
 			for i in virtualbox virtualbox-dkms virtualbox-ext-pack virtualbox-guest-additions-iso
 			do
-				InstallSoftwareFromRepo $i
+				software::check_native_package_dependency "$i"
 			done
 
-			[[ "$DESKTOP_SESSION" == "plasma" ]] || InstallSoftwareFromRepo virtualbox-qt
+			[[ "$DESKTOP_SESSION" == "plasma" ]] || software::check_native_package_dependency virtualbox-qt
 
 			# Ensure that the current user can use USB etc...
 			if id -nG "$SUDO_USER" | grep -qw "vboxusers"; then
@@ -1423,7 +1432,7 @@ recipe:_RDP:_Citrix_App (){
 			fi
 		elif hash dnf &>/dev/null; then
 			write_information "Installing VirtualBox in a Red Hat based system if available..."
-			InstallSoftwareFromRepo VirtualBox
+			software::check_native_package_dependency VirtualBox
 			if wget -q https://www.virtualbox.org/download/oracle_vbox.asc -O- | rpm --import - ; then
 				write_information "Oracle public key imported successfully..."
 			else
@@ -1446,10 +1455,10 @@ recipe:_RDP:_Citrix_App (){
 			write_information "Installing virtualbox in a SUSE based system..."
 			for i in virtualbox virtualbox-dkms virtualbox-ext-pack virtualbox-guest-additions-iso
 			do
-				InstallSoftwareFromRepo $i
+				software::check_native_package_dependency "$i"
 			done
 
-			[[ "$DESKTOP_SESSION" == "plasma" ]] || InstallSoftwareFromRepo virtualbox-qt
+			[[ "$DESKTOP_SESSION" == "plasma" ]] || software::check_native_package_dependency virtualbox-qt
 
 			# Ensure that the current user can use USB etc...
 			if id -nG "$SUDO_USER" | grep -qw "vboxusers"; then

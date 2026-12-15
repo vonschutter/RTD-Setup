@@ -68,6 +68,36 @@ source core/_rtd_library
 
 Module entry points typically bootstrap the library themselves and should validate the functions they require before continuing.
 
+Library version 2.63 separates loading from CLI dispatch. Sourcing loads the
+library without processing the caller's arguments or replacing its `main`
+function. To request a library action in an existing shell, call its namespaced
+entrypoint explicitly:
+
+```bash
+source core/_rtd_library || exit 1
+library::is_ready 2.63 system::log_item || exit 1
+library::main --list internal kvm::
+```
+
+Branding, locations, and recipe files are required for initialization. Lookup
+prefers files beside the loaded library, followed by caller-relative and
+installed locations. An explicit path is used as given. A missing filename can
+be downloaded; a local file that fails syntax validation or sourcing returns
+its error without being replaced from the network. A failed initialization
+leaves `RTDFUNCTIONS` unset and can be retried after correcting the dependency.
+`dependency::file _rtd_library MIN_VERSION` verifies readiness and version after
+loading as well as when reusing an existing library.
+
+`library::is_ready` checks initialization, the library's core capabilities, an
+optional minimum version, and any additional function names. It does not
+install packages. Readiness is local to the current shell; exported version
+variables alone are insufficient after a new process or privilege transition.
+
+The library continues to disable `nounset` (`set +u`) when loading for
+compatibility with its existing functions. Other shell options are retained.
+Callers that restore strict options must still guard calls to legacy helpers
+as appropriate; this version does not make the entire API nounset-safe.
+
 On macOS, use the dedicated configuration entry point instead of sourcing the
 Linux library:
 
@@ -99,6 +129,179 @@ bash core/_rtd_library --devhelp-gtk
 
 `--devhelp` is appropriate for terminal or SSH use. `--devhelp-gtk` presents the same developer-facing documentation through a graphical interface.
 
+Descriptions are parsed once and cached under `${XDG_CACHE_HOME:-$HOME/.cache}/rtd`
+using the actual library path and a content hash. Old or corrupt caches are
+rebuilt; cache-write failure does not prevent help. The function list is built
+from the current shell each time, so newly loaded functions appear immediately.
+`--zformat` emits three lines per record (number, function, description), and
+`--yformat` fills the `functions_list` array with the same triples. Cold and warm
+calls use the same format.
+
+The YAD viewer remains available through `--devhelp-gui`; its temporary files
+and child processes belong to that viewer instance. Temporary downloaded
+library copies retain their source text in memory so help still works after a
+launcher deletes its download. `library::main --clean` resets library loading
+and documentation state while retaining caller settings and configured paths.
+
+## Operation Results
+
+The three update interfaces (`software::update_system_txt`,
+`software::update_all_ui`, and `software::update_system`) return nonzero when
+an available update channel fails. They continue to the other channels, while
+stopping the current native transaction after a failed prerequisite. Optional
+Snap/Flatpak stores that are absent are skipped successfully. Existing
+best-effort extra-repository setup remains unchanged. Text mode retains its
+historical Zypper `up` followed by `dup`; UI and compact mode retain `up`.
+APT and PackageKit transaction passes run once, with checked results.
+
+Text/UI history, log, and UI errors also cause failure. The selector remembers
+errors across batches until Quit; cancellation returns to its caller without
+exiting the shell. The updater entrypoint retains update failures through its
+optional cleanup offer. The VM finalizer continues to record an update failure
+as a warning and proceed to bundle installation; required bundle/reseal
+failures still prevent successful finalization.
+
+`software::add_native_package` remains best effort for optional requests.
+Use `software::check_native_package_dependency` when an installed package is
+required: it verifies installation and treats an existing package as success.
+`InstallSoftwareFromRepo` retains its legacy return of `1` for an already
+installed package, but now verifies new installations before reporting success.
+It remains available for compatibility. `software::add_software_task` preserves
+command arguments and returns the command's failure status after reporting.
+
+Both compression wrappers retain archive-worker failures through their result
+display. Successful work can still return a result-display error. Cancellation
+returns to the caller, and encrypted compression requires a nonempty
+passphrase. `--noprompt` suppresses confirmation/results, but encrypted mode
+still requests its passphrase. The four compression entrypoints retain these
+success/failure outcomes.
+
+## Media and Download Safety
+
+`create_physical_media_from_iso [ISO]` selects an eligible disk and asks for
+explicit erase confirmation. Raw writing and Ventoy operations require a
+writable removable/USB/hotplug whole disk. Partitions, system/boot disks,
+active swap disks, and raw-write targets containing the source ISO are refused.
+Inspection includes stacked block ancestry, live-image loop backing files,
+and Btrfs members. Unresolvable protected storage is refused; unusual storage
+layouts and container roots can therefore require running on the host.
+
+The raw writer checks capacity and disk identity, revalidates after confirmation,
+and strictly unmounts descendants before writing. It checks both the writer
+and progress UI results, uses `dd`'s filesystem flush, and checks final sync.
+Lazy unmount is not used to prepare a disk for destructive operations.
+Ventoy also refuses an installer payload stored on its target disk. The
+caller's existing Ventoy confirmation contract is retained.
+
+Ventoy recreate installs/wipes and copies ISOs; update preserves ISO files and
+refreshes boot/configuration files; sync copies/configures without installing
+Ventoy. Malformed library options fail promptly. Owned mounts and temporary
+directories are cleaned on failure and normal completion. Borrowed mounts and
+caller signal/exit traps are preserved. An unmount failure is reported and its
+mount directory is retained for recovery.
+
+Downloads and ISO copies use unique temporary files next to their destination
+and publish only after successful completion. Failed copies preserve an
+existing destination. Copies also check progress-UI and flush errors.
+Download permissions follow the caller's umask. Complete download caches,
+including readable cache symlinks, remain usable; fixed `.part` files are not
+blindly resumed. Distro-specific checksum/signature policy is unchanged.
+Existing Ventoy ISOs are compared before skipping, so equal size alone cannot
+hide corruption. This adds read I/O while avoiding unnecessary writes.
+
+ISO builds register a private workspace with an ownership marker. Cleanup
+uses that registration rather than mutable public path variables; it does not
+sweep other workspaces or delete a caller's `custom` directory. Extraction
+requires a new or empty destination, uses a private staging directory for
+retries, and publishes only on success. All shipped automatic ISO builders
+supply fresh extraction directories before injecting their configuration.
+
+## Shared Workflow Implementations
+
+The compression commands retain their two selection APIs: all visible,
+non-archive items in the current directory, or explicit file arguments.
+`tool::_compress_selected_items` owns the shared passphrase, worker, timing,
+and report path. Item arrays, failure lists, cancellation codes, and worker
+failure precedence are preserved. Reports print filenames literally.
+
+`system::find_vm_bridge` implements network selection for all VM builders.
+`system::find_vm_bridge_gemini` is a compatibility adapter. Selection still
+prefers a host bridge with physical members, then active libvirt networks
+(default first), then defined networks (default first). Results remain
+`bridge=NAME`, `network=NAME`, or `NONE`; no network is started by discovery.
+Libvirt discovery uses machine-readable names and at most two list queries.
+
+Logging reuses a writable `_LOGFILE` before inspecting callers or probing
+paths. `system::log_item` uses Bash timestamp formatting, keeps scratch
+variables local, and retains resolved/fallback paths in the caller's shell.
+Missing/unwritable files are resolved again; an unsuccessful append returns
+failure when its temporary fallback also fails.
+
+The maintained source for all 47 embedded module loaders is
+`core/rtd-bootstrap-library.sh`. Modules keep embedded copies so a downloaded
+standalone script does not need another bootstrap file beside it. After
+editing the maintained source, regenerate and check them with:
+
+```bash
+python3 core/sync-module-bootstraps.py
+python3 core/sync-module-bootstraps.py --check
+```
+
+Embedded loaders use `library::is_ready` (introduced in library 2.63) for RTD
+readiness, requested minimum versions, and extra `--check FUNCTION` arguments.
+They preserve source failures and reject malformed syntax before executing a
+candidate. The first readable local candidate is authoritative: a broken or
+incompatible local library returns failure rather than silently downloading
+another one. Download fallback is for absent local copies, uses a unique
+checked temporary file, and removes it after loading. Caller arguments, main
+functions, configured script-directory hints, GitHub profile selection, and
+standalone/relocated/installed layouts remain supported.
+
+## API Deprecations
+
+Version 2.69 publishes the deprecated API registry:
+
+```bash
+bash core/_rtd_library --deprecated
+bash core/_rtd_library --deprecated InstallSoftwareFromRepo
+```
+
+All listed names remain callable through 2.x and emit no automatic warnings.
+The [compatibility guide](../docs/RTD_LIBRARY_COMPATIBILITY.md) records all 13
+names, replacements, return-code differences, retained legacy behavior, and
+requirements for any later removal. Manual migrations are distinguished from
+existing forwarding adapters. Public/registered commands are retained.
+
+Shipped callers of `InstallSoftwareFromRepo` now use
+`software::check_native_package_dependency`; already-installed packages succeed
+with status 0. External legacy callers retain the old return of 1 for that
+case. Optional package requests keep their existing best-effort policy.
+
+## Regression Checks
+
+The operation-result tests stub package managers and archive jobs. Where `dialog`
+is installed, a real terminal UI test uses a private PTY and stubbed update
+channels to verify selection, failure reporting, and Quit.
+
+Run the core suite with:
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s core/tests -v
+```
+
+To include actual GTK4/Zenity window tests, enable the native checks:
+
+```bash
+RTD_NATIVE_GTK_TESTS=1 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s core/tests -v
+```
+
+The native checks require Zenity linked to GTK4, `gtk4-broadwayd`, a C compiler,
+and permission to open local Unix sockets. They use a private display and a
+test-only probe in their own Zenity processes. They verify rendered columns,
+the complete catalog's row count, selected-function documentation, and
+Back/Cancel behavior. They do not open windows on the user's desktop. Native
+checks are skipped unless explicitly enabled.
+
 ## Writing A Module
 
 A public module command should:
@@ -113,6 +316,26 @@ A public module command should:
 ## Cross-Distribution Software Recipes
 
 Package names can vary between distributions. Recipes may therefore use native packages, Flatpak, Snap, or vendor installers according to what the recipe supports. Module documentation should state when a command downloads software or configures an additional package channel.
+
+## Server Setup: Minecraft
+
+The Linux OEM server-role menu installs the maintained standalone
+`modules/minecraft-server-manager.mod/rtd-minecraft-server` as `minecraft-server`
+in the selected account's home directory. It selects `_OEM_USER`, then
+`SUDO_USER`, then `Preference_InitialUser`; the account must exist, have a
+non-root UID, and have an existing home directory. Homes are resolved through
+the account database rather than assumed to be under `/home`.
+
+Setup registers one interactive-shell startup command and enables OEM autologin
+for that account. The final prompt controls whether the manager also starts
+immediately. A dependency, launcher, startup-registration, or autologin failure
+stops setup before the following steps.
+
+`template::minecraft_server_launcher --write FILE` copies the maintained module
+instead of embedding a second implementation. The module must be available
+under `_MODS_DIR` (normally `/opt/rtd/modules`) or in the repository beside
+`core`. Repeated generation replaces the output rather than appending another
+script. The generated manager remains standalone after copying.
 
 ## Automated Installation
 

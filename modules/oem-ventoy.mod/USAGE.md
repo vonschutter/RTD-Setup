@@ -118,3 +118,12 @@ These options are selectable using the up and down arrows and the enter key.
 
 - [Tool Reference](../../docs/TOOLS.md)
 - [OEM Ventoy module](README.md)
+
+
+Disk safety: the library requires a writable removable/USB/hotplug whole disk
+and refuses system/boot disks, active swap ancestry, and an installer payload
+stored on the target. An explicit device is validated even when confirmation
+has already been completed by the GUI or CLI. Update and sync keep their
+existing mode semantics. Failed operations unmount only mounts they created;
+borrowed mounts remain mounted. Existing ISOs are compared before skipping,
+and failed copies preserve any previous destination file.

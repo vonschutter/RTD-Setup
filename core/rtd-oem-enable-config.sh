@@ -48,7 +48,7 @@ readonly LIBRARY_PATH="${CORE_DIR}/_rtd_library"
 readonly FAILLOG_PATH="${BASE_DIR}/faillog.log"
 
 # --- Load Core Library ---
-if [ -z "${RTDFUNCTIONS:-}" ]; then
+if ! declare -F library::is_ready >/dev/null 2>&1 || ! library::is_ready; then
 	if [[ ! -f "$LIBRARY_PATH" ]]; then
 		echo "💥 CRITICAL ERROR: Required library not found at '${LIBRARY_PATH}'." >&2
 		echo "💥 $(date '+%Y-%m-%d %H:%M:%S') CRITICAL ERROR: Library '${LIBRARY_PATH}' not found." >> "$FAILLOG_PATH" 2>/dev/null || true

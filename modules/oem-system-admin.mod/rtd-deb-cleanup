@@ -59,61 +59,66 @@ fi
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 
 rtd::bootstrap_library() {
+	# Generated from core/rtd-bootstrap-library.sh by core/sync-module-bootstraps.py.
+	# Arguments: [library basename] [minimum RTD version] [--version VERSION] [--check FUNCTION]...
 	if (( BASH_VERSINFO[0] < 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] < 4) )); then
-		echo "ERROR: RTD _rtd_library requires Bash 4.4 or newer. Current shell: Bash ${BASH_VERSION}." >&2
+		printf 'ERROR: RTD requires Bash 4.4 or newer (current: %s).\n' "$BASH_VERSION" >&2
 		return 1
 	fi
-	local library_name="${1:-_rtd_library}" minimum_version="" loaded_version path script_dir src_url tmp rc check
-	local -a checks=()
-
-	[[ $# -gt 0 && "${1:-}" != --* ]] && { library_name="$1"; shift; }
-	[[ $# -gt 0 && "${1:-}" != --* ]] && { minimum_version="$1"; shift; }
-	while [[ $# -gt 0 ]]; do
+	local library_name="_rtd_library" minimum_version="" path base script_dir src_url tmp="" rc=0 check source_path
+	local -a checks=() paths=()
+	if [[ $# -gt 0 && "$1" != --* ]]; then library_name="$1"; shift; fi
+	if [[ $# -gt 0 && "$1" != --* ]]; then minimum_version="$1"; shift; fi
+	while (( $# )); do
 		case "$1" in
 			--version|--check)
-				[[ -n "${2:-}" ]] || { echo "Missing value for $1" >&2; return 1; }
-				[[ "$1" == "--version" ]] && minimum_version="$2" || checks+=("$2")
-				shift 2
-			;;
-			*)
-				echo "Unknown rtd::bootstrap_library option: $1" >&2
-				return 1
-			;;
+				[[ $# -ge 2 && -n "$2" && "$2" != --* ]] || { printf 'Missing value for %s\n' "$1" >&2; return 2; }
+				if [[ "$1" == --version ]]; then minimum_version="$2"; else checks+=("$2"); fi
+				shift 2 ;;
+			*) printf 'Unknown bootstrap option: %s\n' "$1" >&2; return 2 ;;
 		esac
 	done
-
-	[[ "$library_name" == "_rtd_library" && ${#checks[@]} -eq 0 ]] && checks=(system::log_item library::apply_rtd_defaults)
-
+	[[ "$library_name" =~ ^[a-zA-Z_][a-zA-Z_0-9.-]*$ ]] || { printf 'Invalid library basename: %s\n' "$library_name" >&2; return 2; }
+	[[ -z "$minimum_version" || "$minimum_version" =~ ^[0-9]+(\.[0-9]+)*$ ]] || return 2
+	for check in "${checks[@]}"; do
+		[[ "$check" =~ ^[a-zA-Z_][a-zA-Z_0-9:.-]*$ ]] || return 2
+	done
 	rtd::bootstrap_library::ok() {
-		loaded_version="${RTD_VERSION:-${RTDFUNCTIONS:-}}"
-		if [[ "$library_name" == "_rtd_library" && -n "$minimum_version" ]]; then
-			[[ -n "$loaded_version" ]] || return 1
-			[[ "$(printf '%s\n%s\n' "$minimum_version" "$loaded_version" | sort -V | tail -n 1)" == "$loaded_version" ]] || return 1
+		if [[ "$library_name" == _rtd_library ]]; then
+			declare -F library::is_ready >/dev/null 2>&1 || return 1
+			library::is_ready "$minimum_version" "${checks[@]}" || return 1
+		else
+			for check in "${checks[@]}"; do declare -F -- "$check" >/dev/null 2>&1 || return 1; done
 		fi
-		for check in "${checks[@]}"; do declare -F "$check" >/dev/null 2>&1 || return 1; done
+		return 0
 	}
+	if [[ "$library_name" == _rtd_library ]] && rtd::bootstrap_library::ok; then return 0; fi
 
-	[[ "$library_name" == "_rtd_library" && -n "$loaded_version" ]] && rtd::bootstrap_library::ok && return 0
-
-	script_dir="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
-	for path in \
-		"${script_dir}/${library_name}" \
-		"${script_dir}/../core/${library_name}" \
-		"${script_dir}/../../core/${library_name}" \
-		"/opt/${_TLA:-${_tla:-rtd}}/core/${library_name}" \
-		"/opt/rtd/core/${library_name}" \
-		"${HOME:-}/GIT/RTD-Setup/core/${library_name}" \
-		"${HOME:-}/RTD-Setup/core/${library_name}"; do
-		[[ -r "$path" ]] || continue
+	source_path="${BASH_SOURCE[0]}"
+	if [[ -f "$source_path" ]]; then
+		source_path=$(readlink -f -- "$source_path") || return 1
+		script_dir="${source_path%/*}"
+	else
+		script_dir="$PWD"
+	fi
+	for base in "$script_dir" "${SCRIPT_DIR:-}" "${_script_dir:-}"; do
+		[[ -n "$base" ]] || continue
+		paths+=("$base/$library_name" "$base/../core/$library_name" "$base/../../core/$library_name")
+	done
+	paths+=("/opt/${_TLA:-${_tla:-rtd}}/core/$library_name" "/opt/rtd/core/$library_name"
+		"${HOME:-}/GIT/RTD-Setup/core/$library_name" "${HOME:-}/RTD-Setup/core/$library_name")
+	for path in "${paths[@]}"; do
+		[[ -f "$path" && -r "$path" ]] || continue
+		bash -n -- "$path" || return "$?"
 		# shellcheck source=/dev/null
-		source "$path" ""
-		rc=$?
-		[[ $rc -eq 0 ]] && rtd::bootstrap_library::ok && return 0
+		if source "$path" ""; then :; else return "$?"; fi
+		if rtd::bootstrap_library::ok; then return 0; fi
+		printf 'Loaded %s, but initialization, version or required functions failed.\n' "$path" >&2
+		return 1
 	done
 
-	src_url="https://github.com/${_GIT_PROFILE:-${GIT_Profile:-vonschutter}}/RTD-Setup/raw/main/core/${library_name}"
-	tmp="$(mktemp "/tmp/${library_name}.XXXXXX" 2>/dev/null || echo "/tmp/${library_name}.$$")"
-	rc=0
+	src_url="https://github.com/${_GIT_PROFILE:-${GIT_Profile:-vonschutter}}/RTD-Setup/raw/main/core/$library_name"
+	tmp=$(mktemp "${TMPDIR:-/tmp}/${library_name}.XXXXXX") || return 1
 	if command -v curl >/dev/null 2>&1; then
 		curl -fsSL "$src_url" -o "$tmp" || rc=$?
 	elif command -v wget >/dev/null 2>&1; then
@@ -121,16 +126,15 @@ rtd::bootstrap_library() {
 	else
 		rc=1
 	fi
-	[[ ${rc:-0} -eq 0 ]] || { rm -f "$tmp"; return "$rc"; }
-
-	# shellcheck source=/dev/null
-	source "$tmp" ""
-	rc=$?
-	rm -f "$tmp"
-	[[ $rc -eq 0 ]] || return "$rc"
-	rtd::bootstrap_library::ok && return 0
-
-	echo "Loaded $library_name, but the requested version/functions are not available." >&2
+	if (( rc == 0 )); then bash -n -- "$tmp" || rc=$?; fi
+	if (( rc == 0 )); then
+		# shellcheck source=/dev/null
+		if source "$tmp" ""; then :; else rc=$?; fi
+	fi
+	rm -f -- "$tmp" || { (( rc != 0 )) || rc=1; }
+	(( rc == 0 )) || return "$rc"
+	if rtd::bootstrap_library::ok; then return 0; fi
+	printf 'Downloaded %s did not initialize or meet the requested capabilities/version.\n' "$library_name" >&2
 	return 1
 }
 
