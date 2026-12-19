@@ -116,6 +116,26 @@ dialog::display_result() { printf '%s\n' "$result"; }
                 self.assertEqual('PPA-REPORT' in result.stdout, distro != 'Fedora')
                 self.assertNotIn('command not found', result.stderr)
 
+    def test_preseed_automatically_confirms_disk_writes(self):
+        renderer = library_function('template::preseed_cfg::auto_disk_layout')
+        for encryption, method in [('no', 'regular'), ('YES', 'crypto')]:
+            with self.subTest(method=method):
+                result = self.run_shell(
+                    renderer + '\ntemplate::preseed_cfg::auto_disk_layout /dev/stdout',
+                    env={'Preference_DiskEncryption': encryption, 'Preference_Disk_Password': 'test'},
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                lines = result.stdout.splitlines()
+                self.assertIn(f'd-i partman-auto/method string {method}', lines)
+                self.assertIn('d-i partman/choose_partition select finish', lines)
+                for key in (
+                    'partman-lvm/confirm', 'partman-lvm/confirm_nooverwrite',
+                    'partman-md/confirm', 'partman-partitioning/confirm_write_new_label',
+                    'partman/confirm', 'partman/confirm_nooverwrite',
+                ):
+                    self.assertIn(f'd-i {key} boolean true', lines)
+                self.assertEqual('d-i partman-crypto/confirm boolean true' in lines, method == 'crypto')
+
     def test_preseed_prompt_success_fallback_and_cancellation(self):
         for preference_status, confirmation_status in (
             (0, 0), (0, 1), (1, 0), (255, 0), (1, 1), (1, 255), (23, 23),

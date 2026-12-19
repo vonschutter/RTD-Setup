@@ -32587,33 +32587,22 @@ template::preseed_cfg::auto_disk_layout() {
 		$( if [ "${Preference_DiskEncryption}" = "YES" ] || [ "${Preference_DiskEncryption}" = "yes" ]; then
 			echo "
 			d-i partman-auto/method string crypto
+			d-i partman-crypto/confirm boolean true
 			d-i partman-crypto/passphrase password ${Preference_Disk_Password}
 			d-i partman-crypto/passphrase-again password ${Preference_Disk_Password}
 			d-i partman-auto-crypto/erase_disks boolean false
-			d-i partman-lvm/confirm boolean true
 			d-i partman-auto-lvm/guided_size string max
 			d-i partman-auto-lvm/new_vg_name string rtd-crypt
 			d-i partman-lvm/device_remove_lvm boolean true
 			d-i partman-lvm/device_remove_lvm_span boolean true
 			d-i partman-auto/purge_lvm_from_device boolean true
 			d-i partman-md/device_remove_md boolean true
-			d-i partman-md/confirm boolean true
 			d-i partman-basicfilesystems/no_mount_point boolean false
-			d-i partman-partitioning/confirm_write_new_label boolean true
-			d-i partman/choose_partition select finish
-			d-i partman/confirm boolean true
-			d-i partman-auto/choose_recipe select atomic
-			d-i partman/confirm_nooverwrite boolean true
 			"
 		else
 			echo "
 			# Setup a simple disk layout with all files in one partition:
 			d-i partman-auto/method string regular
-			d-i partman-auto/choose_recipe select atomic
-			d-i partman-partitioning/confirm_write_new_label boolean true
-			d-i partman/choose_partition select finish
-			d-i partman/confirm boolean true
-			d-i partman/confirm_nooverwrite boolean true
 
 			# For Ubuntu:
 			ubiquity partman-auto/method string regular
@@ -32622,6 +32611,17 @@ template::preseed_cfg::auto_disk_layout() {
 			ubiquity partman-auto/choose_recipe select atomic
 			"
 		fi )
+
+		d-i partman-auto/choose_recipe select atomic
+
+		# Approve intermediate disk writes as well as the final partition table.
+		d-i partman-lvm/confirm boolean true
+		d-i partman-lvm/confirm_nooverwrite boolean true
+		d-i partman-md/confirm boolean true
+		d-i partman-partitioning/confirm_write_new_label boolean true
+		d-i partman/choose_partition select finish
+		d-i partman/confirm boolean true
+		d-i partman/confirm_nooverwrite boolean true
 
 	EOF
 }
