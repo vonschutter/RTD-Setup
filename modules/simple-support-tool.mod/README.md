@@ -8,6 +8,8 @@
 
 `rtd-simple-support-tool` presents common support operations in a terminal-oriented menu, making it practical to inspect or maintain a Linux computer locally or through a remote shell without remembering each individual RTD command.
 
+![Simple Support in Byobu with System selected in the two-pane ncurses menu](Media_files/1-main_menu.png)
+
 ## Good For
 
 - Initial investigation of a Linux computer during a support session.
@@ -56,6 +58,13 @@ before the first menu. If the check fails, it selects Dialog for the whole
 session. Both modes use the same Bash actions. A standalone copy of the Bash
 script can still run without the Python file.
 
+<details>
+<summary>Preview the classic Dialog interface</summary>
+
+![Classic Dialog menu showing the six support categories](Media_files/dialog.png)
+
+</details>
+
 When running a copy directly rather than an installed command:
 
 ```bash
@@ -91,12 +100,16 @@ External full-screen monitors such as Glances keep their own controls.
 | ▣ VMs & media | Manage virtual machines and create server or desktop installation media |
 | ⓘ Help | Reconnect to Byobu after an SSH interruption or read about the tool |
 
+![Software menu with package search, updates and repository tools](Media_files/4-softw.png)
+
 ### Browsing users, groups, and services
 
 Choose **Users & groups → Browse local users** or **Browse local groups** for
 accounts on this machine. Choose **System → Manage system services** for loaded
 systemd services and installed service files. The list shows runtime state
 separately from boot settings.
+
+![Service browser showing runtime and boot states, with alsa-restore.service selected](Media_files/services.png)
 
 Use the arrow keys or **Page Up / Page Down** to scroll. **Home** takes you to
 **Filter by name**. In curses, **/** opens the filter directly.
@@ -116,8 +129,3 @@ The menu itself is a launcher. Reporting choices are read-only, while update, cl
 - [`rtd-update-system`](../oem-system-update.mod/README.md) for direct software updates or today's update report.
 - [`rtd-system-hardware-information`](../system-hardware-information.mod/README.md) for a graphical local hardware report.
 - [`rtd-oem-backup-linux-config`](../system-user-backup.mod/README.md) for user data backups before rebuilding a machine.
-
-## Earlier menu screenshots
-
-![Main menu](Media_files/1-main_menu.png)
-![Software actions](Media_files/4-softw.png)

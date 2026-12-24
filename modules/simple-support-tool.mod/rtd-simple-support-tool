@@ -34,6 +34,11 @@ fi
 : ${HEIGHT:="20"}
 : ${WIDTH:="90"}
 : ${LIST_HEIGHT:="12"}
+# The shared branding settings loaded during bootstrap also define these.
+# Keep the support tool's classic dimensions and any caller overrides.
+RTD_SUPPORT_HEIGHT=$HEIGHT
+RTD_SUPPORT_WIDTH=$WIDTH
+RTD_SUPPORT_LIST_HEIGHT=$LIST_HEIGHT
 
 
 
@@ -206,6 +211,9 @@ rtd_support_select_ui() {
         }
     elif type -P dialog >/dev/null; then
         RTD_GUI=dialog
+        HEIGHT=$RTD_SUPPORT_HEIGHT
+        WIDTH=$RTD_SUPPORT_WIDTH
+        LIST_HEIGHT=$RTD_SUPPORT_LIST_HEIGHT
         dialog() { rtd_support_dialog "$@"; }
     else
         printf 'Simple Support needs dialog or Python 3 with curses and an interactive terminal.\n' >&2
