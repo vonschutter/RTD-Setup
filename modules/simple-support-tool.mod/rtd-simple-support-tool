@@ -752,195 +752,328 @@ show_monitor_informaion_about_this_system () {
 
 
 
-show_manage_software_gui () {
-	# List Options to be available for choice in the RTD System Configurator...
-	while true; do
-		exec 3>&1
-		selection=$($RTD_GUI \
-		--backtitle "$BRANDING" --title "Software Managment Menu"  --menu "" $HEIGHT $WIDTH $LIST_HEIGHT \
-		"1" "Update all software on this system" \
-		"2" "Show what Personal Package Archives (PPA's) are defined on this system" \
-		"3" "Remove all Personal Package Archives (PPA's) NOT in use on this system" \
-		"4" "Attempt a full release upgrade " \
-		"5" "Install Non-GUI productivity tools for a useful terminal based workstation" \
-		"6" "Remove all known non-western fonts" \
-		2>&1 1>&3)
-		exit_status=$?
-		exec 3>&-
-		clear
-
-		case $exit_status in
-			"$DIALOG_CANCEL") return	;;
-			"$DIALOG_ESC") return ;;
-		esac
-
-		case $selection in
-		0 )
-			exit_status=$?
-		;;
-		1 )
-			software::update_system ; pause::for_input 1
-		;;
-		2 )
-			dist_info="$(hostnamectl)"
-			if echo "$dist_info" |grep ".*buntu" &>/dev/null ; then
-				result="$(software::rtd_ppa_checker)"
-				dialog::display_result "Packages Installed from Personal Package Archives"
-			elif echo "$dist_info" |grep "Pop!_OS" 2>/dev/null ; then
-				result="$(software::rtd_ppa_checker)"
-				dialog::display_result "Packages Installed from Personal Package Archives"
-			else
-				result="Non Ubuntu based distributions do not Support the use of Personal Package Archives \n Press [ OK ] to return to the prevous menu."
-				dialog::display_result "Functionality Not Supported"
-			fi
-		;;
-		3 )
-			dist_info="$(hostnamectl)"
-			if echo "$dist_info" |grep ".*buntu" &>/dev/null ; then
-				software::rtd_ppa_checker --delete | $RTD_GUI --programbox "Personal Package Archive Check:" "$HEIGHT" "$WIDTH"
-			elif echo "$dist_info" |grep "Pop!_OS" 2>/dev/null ; then
-				software::rtd_ppa_checker --delete | $RTD_GUI --programbox "Personal Package Archive Check:" "$HEIGHT" "$WIDTH"
-			else
-				result="Non Ubuntu based distributions do not Support the use of Personal Package Archives \n Press [ OK ] to return to the prevous menu."
-				dialog::display_result "Functionality Not Supported"
-			fi
-		;;
-		4 )
-			#rtd_oem_release_upgrade interactive
-			oem::distro_release_upgrade --interactive
-		;;
-		5 )
-			rtd_setup_choices_cli_workstation
-		;;
-		6 )
-			rtd_oem_remove_non_western_latin_fonts
-		;;
-		esac
-	done
+rtd_support_ppa() {
+    local dist_info result
+    dist_info=$(hostnamectl)
+    if [[ $dist_info != *buntu* && $dist_info != *Pop!_OS* ]]; then
+        result="Personal Package Archives are supported on Ubuntu-based systems only."
+        dialog::display_result "Functionality Not Supported"
+    elif [[ $1 == cleanup ]]; then
+        software::rtd_ppa_checker --delete | $RTD_GUI --programbox "Personal Package Archive Check:" "$HEIGHT" "$WIDTH"
+    else
+        result=$(software::rtd_ppa_checker)
+        dialog::display_result "Packages Installed from Personal Package Archives"
+    fi
 }
 
+
+# Administration modules use native tools and leave their output visible in the terminal.
+rtd_admin_prompt() {
+    local value
+    value=$(rtd_admin_select --inputbox "$1" 0 0) || return 1
+    [[ -n "$value" && "$value" != -* && "$value" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.@:+-]*$ ]] || {
+        dialog::display_error "Invalid or empty name."; return 1;
+    }
+    REPLY=$value
+}
+
+rtd_admin_run() {
+    local description=$1; shift
+    $RTD_GUI --backtitle "$BRANDING" --defaultno --yesno "$description?" 0 0 || return 0
+    clear
+    "$@"
+    local rc=$?
+    printf '\nCommand exited with status %s.\n' "$rc"
+    read -r -p "Press Enter to continue: "
+    return "$rc"
+}
+
+# Keep the widget on the terminal and capture only its selected tag, including
+# with whiptail. Use zero dimensions for automatic sizing of short menus.
+rtd_admin_select() {
+    $RTD_GUI --output-fd 3 --backtitle "$BRANDING" "$@" 3>&1 1>&2
+}
+
+# One tab-separated name and summary per row. Never display password fields.
+rtd_admin_rows() {
+    local installed loaded
+    case $1 in
+        users) awk -F: 'NF >= 7 {print $1 "\tUID " $3 "   " $7}' /etc/passwd ;;
+        groups) awk -F: 'NF >= 4 {print $1 "\tGID " $3}' /etc/group ;;
+        services)
+            # Include stopped unit files as well as running instances and transient units.
+            loaded=$(LC_ALL=C systemctl --no-pager --no-legend --plain --full list-units --all --type=service) || return 1
+            installed=$(LC_ALL=C systemctl --no-pager --no-legend --full list-unit-files --type=service) || return 1
+            awk '
+                $1 !~ /[.]service$/ {next}
+                FILENAME == ARGV[1] {if ($2 != "not-found") state[$1]=$3; next}
+                {boot[$1]=$2; if (!($1 in state)) state[$1]="unloaded"}
+                END {for (unit in state) print unit "\t" state[unit] "  " boot[unit]}
+            ' <(printf '%s\n' "$loaded") <(printf '%s\n' "$installed")
+            ;;
+    esac
+}
+
+rtd_admin_details() {
+    local kind=$1 name=$2 report
+    report=$(mktemp) || return 1
+    case $kind in
+        users)
+            awk -F: -v user="$name" '$1 == user {
+                printf "User: %s\nUID: %s\nPrimary GID: %s\nName: %s\nHome: %s\nShell: %s\n", $1,$3,$4,$5,$6,$7
+            }' /etc/passwd > "$report"
+            id -- "$name" >> "$report" 2>&1 ;;
+        groups)
+            awk -F: -v group="$name" 'FILENAME == "/etc/group" {
+                if ($1 == group) {
+                    gid=$3; print "Group: " $1 "   GID: " gid "\n\nExplicit members:"
+                    n=split($4, members, ","); for (i=1; i<=n; i++) print members[i]
+                    print "\nLocal users with this primary group:"
+                }
+                next
+            } gid != "" && $4 == gid {print $1}' /etc/group /etc/passwd > "$report" ;;
+        services)
+            # Nonzero status is normal for inactive services.
+            systemctl --no-pager --full status -- "$name" > "$report" 2>&1 || : ;;
+    esac
+    $RTD_GUI --title "$name" --textbox "$report" 0 0
+    rm -f -- "$report"
+}
+
+rtd_admin_actions() {
+    local kind=$1 name=$2 action
+    local -a actions
+    case $kind in
+        users) actions=(details "Account details" password "Change password" delete "Delete user (keep home)") ;;
+        groups) actions=(details "Group members" delete "Delete group") ;;
+        services) actions=(details "Service status" start "Start" stop "Stop" restart "Restart"
+                           enable "Enable at boot" disable "Disable at boot") ;;
+    esac
+    action=$(rtd_admin_select --cancel-button Back --menu "$name" 0 0 "$((${#actions[@]} / 2))" "${actions[@]}") || return 0
+    case "$kind:$action" in
+        *:details) rtd_admin_details "$kind" "$name" ;;
+        users:password) rtd_admin_run "Change password for $name" passwd -- "$name" ;;
+        users:delete) rtd_admin_run "Delete local user $name and keep its home directory" userdel -- "$name" ;;
+        groups:delete) rtd_admin_run "Delete local group $name" groupdel -- "$name" ;;
+        services:start) rtd_admin_run "Start $name" systemctl start -- "$name" ;;
+        services:stop|services:restart)
+            rtd_admin_run "${action^} $name (this may disconnect remote sessions)" systemctl "$action" -- "$name" ;;
+        services:enable|services:disable)
+            rtd_admin_run "${action^} $name at boot" systemctl "$action" -- "$name" ;;
+    esac
+}
+
+rtd_admin_browse() {
+    local kind=$1 title=$2 rows name summary choice filter="" previous=/filter query
+    local height width limit label count row list_height refresh=yes
+    local -a items options=(--no-tags --scrollbar)
+    [[ $RTD_GUI == whiptail* ]] && options=(--notags)
+    while true; do
+        if [[ $refresh == yes ]]; then
+            if ! rows=$(rtd_admin_rows "$kind"); then
+                dialog::display_error "Could not read $title. Check access and system availability."
+                return 1
+            fi
+            refresh=no
+        fi
+        read -r height width < <(stty size 2>/dev/null) || { height=24; width=80; }
+        (( height > 4 && width > 4 )) || { height=24; width=80; }
+        height=$((height - 3))
+        list_height=$((height > 10 ? height - 8 : 1))
+        width=$((width > 122 ? 120 : width - 2))
+        limit=$((width - 37))
+        (( limit >= 12 )) || limit=12
+        items=(/filter "Filter by name: ${filter:-all}")
+        [[ $kind == services ]] && items+=(/manual "Enter a service name or instance")
+        count=0
+        while IFS=$'\t' read -r name summary; do
+            [[ -n $name && $name != -* && $name != */* && ${name,,} == *"${filter,,}"* ]] || continue
+            label=$name
+            if (( ${#name} > limit )); then label="${name:0:limit-3}..."; fi
+            # The hidden tag always carries the complete name, never the clipped label.
+            printf -v row '%-*s  %s' "$limit" "$label" "$summary"
+            items+=("$name" "$row")
+            [[ -n $previous ]] || previous=$name
+            count=$((count + 1))
+        done < <(LC_ALL=C sort -f <<< "$rows")
+        choice=$(rtd_admin_select "${options[@]}" --default-item "${previous:-/filter}" \
+            --title "$title ($count)" --cancel-button Back \
+            --menu "PgUp/PgDn: scroll   Enter: select" "$height" "$width" "$list_height" "${items[@]}") || return 0
+        case $choice in
+            /filter)
+                query=$(rtd_admin_select --inputbox "Name contains (empty shows all):" 0 0 "$filter") || continue
+                filter=$query
+                previous="" ;;
+            /manual)
+                rtd_admin_prompt "Systemd service unit name:" || continue
+                rtd_admin_actions services "$REPLY"
+                refresh=yes ;;
+            *)
+                previous=$choice
+                rtd_admin_actions "$kind" "$choice"
+                refresh=yes ;;
+        esac
+    done
+}
+
+rtd_admin_services() {
+    command -v systemctl >/dev/null 2>&1 || { dialog::display_error "systemctl is unavailable."; return 1; }
+    rtd_admin_browse services "System services"
+}
+
+rtd_admin_packages() {
+    local choice name manager
+    if command -v zypper >/dev/null 2>&1; then manager=zypper
+    elif command -v apt-cache >/dev/null 2>&1 && command -v apt-get >/dev/null 2>&1; then manager=apt
+    else dialog::display_error "Package administration currently supports Zypper and APT."; return; fi
+    while choice=$($RTD_GUI --stdout --backtitle "$BRANDING" --menu "Native packages ($manager)" 15 75 6 \
+        1 "Search packages" 2 "Package information" 3 "Install package" 4 "Remove package"); do
+        rtd_admin_prompt "Package name or search term:" || continue; name=$REPLY
+        case $choice in
+            1) clear; if [[ $manager == zypper ]]; then zypper search "$name"; else apt-cache search -- "$name"; fi; read -r -p "Press Enter to continue: " ;;
+            2) clear; if [[ $manager == zypper ]]; then zypper info "$name"; else apt-cache show -- "$name"; fi; read -r -p "Press Enter to continue: " ;;
+            3) if [[ $manager == zypper ]]; then rtd_admin_run "Install $name using Zypper" zypper install -- "$name"; else rtd_admin_run "Install $name using APT" apt-get install -- "$name"; fi ;;
+            4) if [[ $manager == zypper ]]; then rtd_admin_run "Remove $name using Zypper" zypper remove -- "$name"; else rtd_admin_run "Remove $name using APT" apt-get remove -- "$name"; fi ;;
+        esac
+    done
+}
+
+# Each @ tag starts a category. Both launchers use the same ordered pairs;
+# only the fixed dispatch table below can invoke an administration command.
+rtd_support_catalog() {
+    support_items=(
+        @system    "⚙  System"
+        info       "ⓘ  System information"
+        monitor    "▥  Performance and logs"
+        services   "⚙  Manage system services"
+
+        @accounts  "♟  Users & groups"
+        users      "♙  Browse local users"
+        groups     "♟  Browse local groups"
+        new_user   "+  Create a user"
+        new_group  "+  Create a group"
+
+        @software  "▦  Software"
+        packages   "▦  Search, install or remove packages"
+        update     "↻  Choose software updates"
+        update_all "⇈  Update all software"
+        terminal   "›  Install terminal tools"
+        ppa        "☷  View Ubuntu PPAs"
+        cleanup    "−  Remove unused Ubuntu PPAs"
+        fonts      "−  Remove non-Western fonts"
+        upgrade    "⇧  Upgrade the operating system"
+
+        @security  "◇  Security"
+        password   "◇  Change my password"
+        breach     "✓  Check a password for breaches"
+        disk_key   "◆  Change disk encryption passphrase"
+
+        @media     "▣  VMs & media"
+        vms        "▣  Manage virtual machines"
+        server     "◉  Create server installation media"
+        desktop    "◉  Create desktop installation media"
+
+        @help      "ⓘ  Help"
+        reconnect  "↩  Reconnect over SSH"
+        about      "ⓘ  About Simple Support"
+    )
+}
+
+rtd_support_dialog_menu() {
+    local previous=$1 category="" current="" tag label i
+    local -a categories=() actions=() hide=(--no-tags)
+    [[ $RTD_GUI == whiptail* ]] && hide=(--notags)
+    for ((i=0; i<${#support_items[@]}; i+=2)); do
+        tag=${support_items[i]}
+        if [[ $tag == @* ]]; then
+            current=$tag
+            categories+=("$tag" "${support_items[i+1]}")
+        elif [[ $tag == "$previous" ]]; then
+            category=$current
+        fi
+    done
+    current=@system
+    while true; do
+        if [[ -z $category ]]; then
+            category=$(rtd_admin_select "${hide[@]}" --cancel-button Exit --default-item "${current:-@system}" \
+                --menu "Simple Support" 0 0 6 "${categories[@]}") || return 1
+        fi
+        actions=()
+        for ((i=0; i<${#support_items[@]}; i+=2)); do
+            tag=${support_items[i]}
+            if [[ $tag == @* ]]; then
+                current=$tag
+                [[ $tag == "$category" ]] && label=${support_items[i+1]}
+            elif [[ $current == "$category" ]]; then
+                actions+=("$tag" "${support_items[i+1]}")
+            fi
+        done
+        rtd_admin_select "${hide[@]}" --cancel-button Back --default-item "${previous:-${actions[0]}}" \
+            --menu "$label" 0 0 "$((${#actions[@]} / 2))" "${actions[@]}" && return 0
+        current=$category
+        category=""
+        previous=""
+    done
+}
+
+rtd_support_dispatch() {
+    case $1 in
+        info) show_view_informaion_about_this_system ;;
+        monitor) show_monitor_informaion_about_this_system ;;
+        services) rtd_admin_services ;;
+        users) rtd_admin_browse users "Local users" ;;
+        groups) rtd_admin_browse groups "Local groups" ;;
+        new_user)
+            rtd_admin_prompt "New local user name:" || return
+            rtd_admin_run "Create local user $REPLY with a home directory" useradd -m -- "$REPLY" ;;
+        new_group)
+            rtd_admin_prompt "New local group name:" || return
+            rtd_admin_run "Create local group $REPLY" groupadd -- "$REPLY" ;;
+        packages) rtd_admin_packages ;;
+        update) software::update_all_ui ;;
+        update_all) software::update_system; pause::for_input 1 ;;
+        terminal) rtd_setup_choices_cli_workstation ;;
+        ppa|cleanup) rtd_support_ppa "$1" ;;
+        fonts) rtd_admin_run "Remove all configured non-Western fonts" oem::remove_non_western_latin_fonts ;;
+        upgrade) oem::distro_release_upgrade --interactive ;;
+        password) passwd -- "${SUDO_USER:-$(id -un)}" ;;
+        breach) security::check_if_password_pOwned ;;
+        disk_key) security::change_disk_pass ;;
+        vms) show_manage_vm_gui ;;
+        server) show_make_media_gui_server ;;
+        desktop) show_make_media_gui_desktop ;;
+        reconnect) $RTD_GUI --title "Reconnect over SSH" --msgbox \
+            "If SSH disconnects, sign in again as the same user and run byobu. Select the existing RTD session to resume your work." 0 0 ;;
+        about) display_notice ;;
+        *) return 1 ;;
+    esac
+}
 
 show_main_menu () {
-	while true; do
-		exec 3>&1
-		selection=$( $RTD_GUI --keep-tite --backtitle "$BRANDING" --cancel-button "EXIT" --title "RTD Tool Main Menu" --menu "" $HEIGHT $WIDTH $LIST_HEIGHT \
-			"1" "📈 Monitor performance and statistics" \
-			"2" "📋 View information about this system" \
-			"3" "🔧 Manage Software on this system" \
-			"4" "🔧 Manage Virtual Machines (KVM) on this system" \
-			"5" "🔧 Manage encryption phrases and passwords" \
-			"6" "💽 Make media to automatically install OS (for VM's and CD burning)" \
-			"7" "🆙 Shortcut: Update this system now"\
-			"8" "❓ About this tool" \
-			2>&1 1>&3)
-		exit_status=$?
-		exec 3>&-
-		clear
-
-		case $exit_status in
-			"$DIALOG_CANCEL")
-				clear
-				echo "Program terminated."
-				exit 0
-			;;
-			"$DIALOG_ESC")
-				clear
-				echo "Program aborted." >&2
-				exit 0
-			;;
-		esac
-
-		case $selection in
-			0 )
-				echo "Program terminated."
-			;;
-			1 ) show_monitor_informaion_about_this_system
-			;;
-			2 )	show_view_informaion_about_this_system
-			;;
-			3 )	show_manage_software_gui
-			;;
-			4 )	show_manage_vm_gui
-			;;
-			5 )	show_manage_crypt_sec
-			;;
-			6 )
-			while true; do
-				exec 3>&1
-					subselection1=$($RTD_GUI --backtitle "$BRANDING" --title "Create Automatic OS Install Media" --menu "Please select if you need to make media for a server or a desktop. You will be aksed if you you want to transfer the media to a DC/DVD/USB Stick or deploy directly as a VM"  $HEIGHT $WIDTH $LIST_HEIGHT \
-					"1" "Make media to build a server (ISO or USB Disk)" \
-					"2" "Make media to build a Desktop environment (ISO or USB Disk)" \
-					2>&1 1>&3)
-				exit_status=$?
-				exec 3>&-
-				clear
-
-				case $exit_status in
-					"$DIALOG_CANCEL") show_main_menu ;;
-					"$DIALOG_ESC") return ;;
-				esac
-
-				case $subselection1 in
-					0 ) echo "Program terminated."
-					;;
-					1 ) show_make_media_gui_server
-					;;
-					2 ) show_make_media_gui_desktop
-					;;
-				esac
-			done
-			;;
-			7 )
-				software::update_all_ui
-				#read -p "Press [Enter] key to return to the main menu: "
-			;;
-			8 )
-			display_notice
-			;;
-		esac
-	done
+    local launcher choice previous=""
+    local -a support_items
+    rtd_support_catalog
+    launcher=$(dirname "$(readlink -f -- "${BASH_SOURCE[0]}")")/support_menu.py
+    if [[ ! -r $launcher || ! -t 0 || ! -t 1 || $TERM == dumb ]] || ! command -v python3 >/dev/null; then
+        launcher=""
+    fi
+    while true; do
+        if [[ -n $launcher ]]; then
+            # Keep curses attached to the terminal, with a separate selection pipe.
+            if ! choice=$(python3 -I "$launcher" "$HOSTNAME" "$previous" "${support_items[@]}" 3>&1 1>&2); then
+                launcher=""
+                continue
+            fi
+            [[ -n $choice ]] || break
+        else
+            choice=$(rtd_support_dialog_menu "$previous") || break
+        fi
+        previous=$choice
+        rtd_support_dispatch "$choice"
+    done
+    clear
+    return 0
 }
-
-
-show_manage_crypt_sec () {
-	while true; do
-		exec 3>&1
-		selection=$($RTD_GUI \
-			--backtitle "$BRANDING" \
-			--title "Manage encryption phrases and passwords" \
-			--cancel-button "Back" \
-			--menu "Select a security task:" "$HEIGHT" "$WIDTH" "$LIST_HEIGHT" \
-			"1" "Check if a password is stolen" \
-			"2" "Change systems disk encrytion pass phrase" \
-			"3" "Change \"$SUDO_USER\" password" \
-			2>&1 1>&3)
-		exit_status=$?
-		exec 3>&-
-		clear
-
-		case $exit_status in
-			"$DIALOG_CANCEL") return ;;
-			"$DIALOG_ESC") return ;;
-		esac
-
-		case $selection in
-			0 )
-				echo "Program terminated."
-			;;
-			1 )
-				security::check_if_password_pOwned
-			;;
-			2 )
-				security::change_disk_pass
-			;;
-			3 )
-				passwd "$SUDO_USER"
-			;;
-		esac
-	done
-}
-
-
 
 
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::

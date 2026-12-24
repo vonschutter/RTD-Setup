@@ -90,31 +90,96 @@ software::from_snapcraft.io() { printf '<%s>\n' "$@"; return "$SNAP_STATUS"; }
                     self.assertEqual(result.stdout.splitlines(),
                                      ['<plexmediaserver>', *[f'<{a}>' for a in args]])
 
-    def test_support_ppa_report_reaches_checker_then_returns_to_menu(self):
-        menu = shell_function(
-            ROOT / 'modules/simple-support-tool.mod/rtd-simple-support-tool',
-            'show_manage_software_gui',
-        )
-        for distro in ('Ubuntu', 'Pop!_OS', 'Fedora'):
-            with self.subTest(distro=distro), tempfile.TemporaryDirectory() as directory:
-                result = self.run_shell('''
-RTD_GUI=menu_dialog
-DIALOG_CANCEL=1
-DIALOG_ESC=255
-menu_dialog() {
-    if [[ -f "$CHECK_DIR/selected" ]]; then return 1; fi
-    touch "$CHECK_DIR/selected"
-    echo 2 >&2
+    def test_support_service_browser_filters_and_keeps_full_unit(self):
+        support = ROOT / 'modules/simple-support-tool.mod/rtd-simple-support-tool'
+        functions = '\n'.join(shell_function(support, 'rtd_admin_' + name)
+                              for name in ('select', 'rows', 'browse', 'actions', 'services'))
+        result = self.run_shell(functions + r'''
+RTD_GUI=widget
+unit=long-service-name-that-does-not-fit-in-a-narrow-terminal@demo.service
+stty() { echo '18 64'; }
+systemctl() {
+    case " $* " in
+        *" list-units "*) echo "$unit loaded active running Example" ;;
+        *" list-unit-files "*) echo "$unit enabled disabled"; echo "other.service disabled disabled" ;;
+        *) echo "Unexpected command: $*" >&2; return 1 ;;
+    esac
 }
-clear() { :; }
+widget() {
+    printf '%s\n' "$*" >&2
+    read -r answer || return 1
+    printf '%s' "$answer" >&3
+}
+rtd_admin_run() { shift; printf '%s\n' "$@"; }
+rtd_admin_services <<EOF
+/filter
+DEMO
+$unit
+restart
+EOF
+''')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        unit = 'long-service-name-that-does-not-fit-in-a-narrow-terminal@demo.service'
+        self.assertEqual(result.stdout.splitlines(), ['systemctl', 'restart', '--', unit])
+        menus = [line for line in result.stderr.splitlines() if 'System services (' in line]
+        self.assertIn('other.service', menus[0])
+        self.assertIn('active  enabled', menus[0])
+        self.assertIn('System services (1)', menus[1])
+        self.assertNotIn('other.service', menus[1])
+        self.assertIn('--default-item ' + unit, menus[-1])
+
+    def test_support_cancel_never_modifies_selected_account(self):
+        support = ROOT / 'modules/simple-support-tool.mod/rtd-simple-support-tool'
+        functions = '\n'.join(shell_function(support, 'rtd_admin_' + name)
+                              for name in ('select', 'actions', 'run'))
+        result = self.run_shell(functions + r'''
+RTD_GUI=widget
+widget() {
+    if [[ " $* " == *" --yesno "* ]]; then echo "$*" >&2; return 1; fi
+    echo delete >&3
+}
+userdel() { echo "unexpected user deletion"; }
+groupdel() { echo "unexpected group deletion"; }
+rtd_admin_actions users sample-user
+rtd_admin_actions groups sample-group
+''')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, '')
+        self.assertIn('sample-user', result.stderr)
+        self.assertIn('sample-group', result.stderr)
+
+    def test_support_ppa_report_reaches_checker_then_returns_to_menu(self):
+        support = ROOT / 'modules/simple-support-tool.mod/rtd-simple-support-tool'
+        menu = '\n'.join(shell_function(support, name) for name in (
+            'rtd_support_catalog', 'rtd_support_dialog_menu', 'rtd_support_dispatch',
+            'rtd_support_ppa', 'rtd_admin_select',
+        ))
+        for distro in ('Ubuntu', 'Pop!_OS', 'Fedora'):
+            with self.subTest(distro=distro):
+                result = self.run_shell(menu + r'''
+RTD_GUI=menu_dialog
+menu_dialog() {
+    read -r tag || return 1
+    for arg in "$@"; do
+        if [[ $arg == "$tag" ]]; then echo "$tag" >&3; return 0; fi
+    done
+    echo "Missing menu entry: $tag" >&2
+    return 1
+}
 hostnamectl() { echo "$DISTRO"; }
 software::rtd_ppa_checker() { echo PPA-REPORT; }
 dialog::display_result() { printf '%s\n' "$result"; }
-''' + menu + '\nshow_manage_software_gui',
-                    env={'CHECK_DIR': directory, 'DISTRO': distro})
+rtd_support_catalog
+choice=$(rtd_support_dialog_menu "" <<< $'@software\nppa') || exit 1
+rtd_support_dispatch "$choice"
+next=$(rtd_support_dialog_menu "$choice" <<< packages) || exit 1
+[[ $next == packages ]]
+''', env={'DISTRO': distro})
                 self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn('Personal Package Archives' if distro == 'Fedora' else 'PPA-REPORT',
+                              result.stdout)
                 self.assertEqual('PPA-REPORT' in result.stdout, distro != 'Fedora')
-                self.assertNotIn('command not found', result.stderr)
+                self.assertEqual(result.stderr, '')
 
     def test_preseed_automatically_confirms_disk_writes(self):
         renderer = library_function('template::preseed_cfg::auto_disk_layout')
