@@ -2,7 +2,7 @@
 
 ![Ventoy Flow](Media_files/ScrRTDVtGui.png)
 
-Interactive helper that wraps the Ventoy functions in `core/_rtd_library` to build a branded, multi-ISO USB stick in just a few steps.
+This is a tool that adds convenience to managing you USB thumb drive with multiple bootable ISO files on it. It uses the Ventoy tool in the background, and can easily grab the latest version, saving some manual work. It also has a more pleasant theme for the boot menus. One could say that it is an interactive helper that wraps the Ventoy functions in `core/_rtd_library` to build a branded, multi-ISO USB stick in just a few steps.
 
 For usage manual and boot menu screenshots, see the [Ventoy USB usage guide](USAGE.md).
 
