@@ -12715,7 +12715,9 @@ oem::distro_release_upgrade() {
 				zypper modifyrepo --enable repo-update
 				zypper refresh
 				zypper --releasever="$latest_version" dup --force-resolution | tee -a "$_LOGFILE"
-				[[ "$interactive" == "interactive" ]] && read -rp "$ERRMSG Press ENTER to reboot:"
+				if [[ $interactive == interactive ]]; then
+					${RTD_GUI:-dialog} --defaultno --yesno "Reboot this host now?" 0 0 || return 0
+				fi
 				reboot
 			else
 				write_information "System is already running latest SUSE version."
@@ -12747,13 +12749,15 @@ oem::distro_release_upgrade() {
 			dnf upgrade --refresh -y
 			dnf install -y dnf-plugin-system-upgrade
 			dnf system-upgrade download --refresh --releasever="$releasever" | tee -a "$_LOGFILE"
-			[[ "$interactive" == "interactive" ]] && read -rp "$ERRMSG Press ENTER to reboot and begin upgrade:"
+			if [[ $interactive == interactive ]]; then
+				${RTD_GUI:-dialog} --defaultno --yesno "Reboot and begin the Fedora upgrade now?" 0 0 || return 0
+			fi
 			dnf system-upgrade reboot
 			;;
 
 		*)
 			system::log_item "Unsupported distribution for automated upgrade: $distro_name"
-			[[ "$interactive" == "interactive" ]] && read -rp "Unsupported distribution. Press [ENTER] to continue..."
+			[[ $interactive == interactive ]] && ${RTD_GUI:-dialog} --msgbox "Unsupported distribution: $distro_name" 0 0
 			return 1
 			;;
 	esac
@@ -19289,7 +19293,8 @@ security::check_if_password_pOwned() {
 
 	# End of documentation
 
-	for i in curl sha1sum grep tr cut dialog; do
+	local i pass_str result sha1 response line count=0 unit=times
+	for i in curl sha1sum dialog; do
 		if ! command -v $i >/dev/null 2>&1; then
 			write_status "Checking for dependency: $i"
 			dependency::command_exists --auto $i
@@ -19302,18 +19307,30 @@ security::check_if_password_pOwned() {
 		fi
 	done
 
+	pass_str=$($RTD_GUI --title "Breach check" --passwordbox "Enter the proposed password to check against Pwned Passwords." 8 78 3>&1 1>&2 2>&3) || return 1
+	[[ -n $pass_str ]] || return 1
+	sha1=$(printf '%s' "$pass_str" | sha1sum) || return 1
+	unset pass_str
+	sha1=${sha1^^}
+	if ! response=$(curl -fs --max-time 20 "https://api.pwnedpasswords.com/range/${sha1:0:5}"); then
+		dialog::display_error "Could not reach Pwned Passwords. Please try again."
+		return 1
+	fi
 
-
-	pass_str=$($RTD_GUI --passwordbox "Please enter your intended password to validate your new password against P0wned DB" 8 78 --title "" 3>&1 1>&2 2>&3)
-	result=$(
-		sha1=$(echo -n $pass_str | tr -d '\n' | sha1sum)
-		echo "Hash prefix: ${sha1:0:5}"
-		echo "Hash suffix: ${sha1:5:35}"
-		query_result=$(curl https://api.pwnedpasswords.com/range/${sha1:0:5} 2>/dev/null | grep "$(echo "${sha1:5:35}" | tr '[:lower:]' '[:upper:]')")
-		write_status "Your password appeared %d times for sale in the Darknet per the P0wned online database...." "${query_result#*:}" 2>/dev/null
-		unset pass_str
-	)
-	dialog::display_result "Password P0wned Status"
+	# Only report zero after receiving a valid range response.
+	while IFS= read -r line; do
+		line=${line%$'\r'}
+		if [[ ! $line =~ ^([[:xdigit:]]{35}):([0-9]+)$ ]]; then
+			dialog::display_error "Invalid response from Pwned Passwords. Please try again."
+			return 1
+		fi
+		if [[ ${BASH_REMATCH[1]^^} == "${sha1:5:35}" ]]; then
+			count=${BASH_REMATCH[2]}
+		fi
+	done <<< "$response"
+	[[ $count == 1 ]] && unit=time
+	result="This password appeared $count $unit in Pwned Passwords."
+	dialog::display_result "Breach check"
 }
 
 security::scan_for_malware() {

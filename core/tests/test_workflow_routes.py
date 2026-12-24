@@ -90,6 +90,33 @@ software::from_snapcraft.io() { printf '<%s>\n' "$@"; return "$SNAP_STATUS"; }
                     self.assertEqual(result.stdout.splitlines(),
                                      ['<plexmediaserver>', *[f'<{a}>' for a in args]])
 
+    def test_breach_check_displays_counts_only_for_valid_responses(self):
+        source = library_function('security::check_if_password_pOwned') + r'''
+RTD_GUI=dialog
+dialog() { echo fixture >&2; }
+sha1sum() { printf '12345%035d  -\n' 1; }
+curl() { printf '%b' "$RESPONSE"; return "$STATUS"; }
+write_status() { :; }
+dialog::display_result() { echo "$result"; }
+dialog::display_error() { echo "$1"; }
+security::check_if_password_pOwned
+'''
+        other = f'{2:035d}:8\r\n'
+        for response, status, expected in (
+            (other, 0, '0 times'),
+            (other + f'{1:035d}:1\r\n', 0, '1 time'),
+            (f'{1:035d}:42\r\n' + other, 0, '42 times'),
+            ('', 0, None), ('unavailable', 0, None), (other, 22, None),
+        ):
+            with self.subTest(response=response, status=status):
+                result = self.run_shell(source, env={'RESPONSE': response, 'STATUS': str(status)})
+                if expected:
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout.strip(), f'This password appeared {expected} in Pwned Passwords.')
+                else:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn('try again', result.stdout)
+
     def test_support_service_browser_filters_and_keeps_full_unit(self):
         support = ROOT / 'modules/simple-support-tool.mod/rtd-simple-support-tool'
         functions = '\n'.join(shell_function(support, 'rtd_admin_' + name)

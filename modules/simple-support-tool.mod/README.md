@@ -33,7 +33,9 @@ The exact operations available depend on the installed RTD library and tools on 
 ## Requirements
 
 - Bash and the RTD `_rtd_library`.
-- Terminal interaction suitable for the menu prompts.
+- Byobu for reconnectable sessions. An existing tmux or Screen session is reused.
+- Python 3 with the standard `curses` module for the default interface, or
+  `dialog` for the classic interface. No Python packages need to be installed with pip.
 - Administrator authorization for tasks that change the system.
 - Network access for operations that query remote services or download packages.
 
@@ -43,6 +45,17 @@ The exact operations available depend on the installed RTD library and tools on 
 rtd-simple-support-tool
 ```
 
+To force the Bash and Dialog interface, even when Python is available:
+
+```bash
+rtd-simple-support-tool --dialog
+```
+
+The tool checks for a usable terminal and [Python renderer](support_menu.py)
+before the first menu. If the check fails, it selects Dialog for the whole
+session. Both modes use the same Bash actions. A standalone copy of the Bash
+script can still run without the Python file.
+
 When running a copy directly rather than an installed command:
 
 ```bash
@@ -51,14 +64,23 @@ bash /path/to/rtd-simple-support-tool
 
 ## Navigating over SSH
 
-At 72 columns or wider, the launcher shows categories on the left and their
+Start as your normal administrative user. Byobu starts before sudo, so after
+an SSH disconnect you can sign in as the same user and run `byobu` to reattach.
+With Byobu's tmux backend you can also rerun the original command, including
+`--dialog` if used. The two modes have separate named sessions.
+
+At 72 columns or wider, the curses interface shows categories on the left and their
 actions on the right. Use **↑ / ↓** to move, **← / →** or **Tab** to switch
 panes, and **Enter** to open the selected action. **Esc** returns to the
 categories; **Q** exits. The launcher remembers the last action you opened.
 
-Narrower terminals show one pane at a time. If Python 3, its curses module,
-or [the launcher](support_menu.py) is unavailable, the same choices appear
-in successive Dialog menus. Use **Back** and **Exit** in those menus.
+Narrower terminals show one pane at a time. Use **Space** to toggle checklist
+items, **Enter** to accept, and **Esc** to cancel. In reports, scroll with the
+arrow keys or **Page Up / Page Down**. Press **Esc** to stop following a live log.
+Dialog mode presents the same choices in successive menus with **Back** and **Exit**.
+Dialog boxes use the classic 90-column by 20-row layout with 12 list rows,
+shrinking to fit smaller terminals.
+External full-screen monitors such as Glances keep their own controls.
 
 | Category | Actions |
 | --- | --- |
@@ -77,7 +99,8 @@ systemd services and installed service files. The list shows runtime state
 separately from boot settings.
 
 Use the arrow keys or **Page Up / Page Down** to scroll. **Home** takes you to
-**Filter by name**. Enter part of a name in any letter case, or clear the filter
+**Filter by name**. In curses, **/** opens the filter directly.
+Enter part of a name in any letter case, or clear the filter
 to show everything. Press **Enter** on a row to see its full name and choose an
 action. The first action shows account details, group members, or service status.
 **Back** returns to the list with your filter and selection preserved.
