@@ -16,9 +16,9 @@ GOTO :CMDSCRIPT
 #:: Author(s):	SLS, KLS, NB.  Buffalo Center, IA & Avarua, Cook Islands
 # RTD release. The Setup checkout is intentionally only this installer and documentation.
 # Linux: Bash 4.4+. Keep the Darwin bootstrap compatible with Bash 3.
-core_rev=e6fec4679b66792b7b64a93f88adbd737629b1ab
-desktop_rev=42e8ab651a35355b37205d78203a027a15d9e0f7
-themes_rev=4652e8812447aa6e810df5e4f412f9899f9e0842
+core_rev=e8c656d51e2407b9ca9c4d42bf16e6fd03280502
+desktop_rev=0c56a531ede436febcf9eb8aeb1669a07b6d4856
+themes_rev=38aeb356b38742c6b34a38c82edc04facebd5845
 owner=${_GIT_PROFILE:-vonschutter}
 
 usage() {
@@ -436,7 +436,7 @@ exit $?
 	set LOG_DIR=C:\%_TLA%\log
 	set CACHE_DIR=C:\%_TLA%\cache
 	set CORE_DIR=C:\%_TLA%\core
-	set _STAGE2LOC=https://raw.githubusercontent.com/vonschutter/RTD-Desktop-Admin-Tools/42e8ab651a35355b37205d78203a027a15d9e0f7/core/
+	set _STAGE2LOC=https://raw.githubusercontent.com/vonschutter/RTD-Desktop-Admin-Tools/0c56a531ede436febcf9eb8aeb1669a07b6d4856/core/
 	set _STAGE2FILE=rtd-oem-windows-setup-splash.ps1
 	md %TEMP%
 	md %LOG_DIR%
