@@ -32,6 +32,136 @@ Auto preserves a recorded profile or detects installed desktop sessions.
 HELP
 }
 
+# A presentation-only observer: closing the window must not interrupt Git,
+# package installation, or the activation transaction.
+viewer_pid=
+viewer_theme=
+viewer_markup=0
+stage=
+desktop_session() {
+    [[ -n ${DISPLAY:-}${WAYLAND_DISPLAY:-} && -z ${SSH_CONNECTION:-}${SSH_TTY:-} ]] &&
+        [[ -n ${XDG_CURRENT_DESKTOP:-}${DESKTOP_SESSION:-} ||
+           ${XDG_SESSION_TYPE:-} == x11 || ${XDG_SESSION_TYPE:-} == wayland ]]
+}
+
+prepare_theme() {
+    local gtk=$1 asset=docs/images/runtime-data.png image
+    local checksum=cb30f3fc40427a12362bd4975b5167c89bff24e353ff183b96c685936fccc153
+    viewer_theme=$(mktemp -d /tmp/rtd-setup-ui.XXXXXXXX) || return 1
+    image=$viewer_theme/logo.png
+    if [[ -r ${script%/*}/$asset ]]; then
+        cp -- "${script%/*}/$asset" "$image" || return 1
+    elif [[ -n $sources ]]; then
+        cp -- "$sources/RTD-Setup/$asset" "$image" || return 1
+    else
+        # A standalone download of rtd-me.sh.cmd has no adjacent assets.
+        curl -fsSL --max-time 8 "https://raw.githubusercontent.com/$owner/RTD-Setup/main/$asset" \
+            -o "$image" 2>/dev/null || return 1
+    fi
+    printf '%s  %s\n' "$checksum" "$image" | sha256sum --check --status || return 1
+    mkdir "$viewer_theme/$gtk" || return 1
+    cat > "$viewer_theme/$gtk/gtk.css" <<'CSS'
+window { background: #ffffff; color: #18334c; }
+.message-area, .heading-bin, .response-area { padding: 0; margin: 0; }
+dialog > box, .message-area > .child {
+    padding: 148px 32px 26px;
+    background-image: url("../logo.png"),
+        linear-gradient(to bottom, #f3faff, #e4f2fe 126px, #c8dff2 126px, #ffffff 127px);
+    background-position: calc(50% + 14px) -49px, left top;
+    background-size: 360px 240px, 100% 100%;
+    background-repeat: no-repeat;
+}
+dialog label, .message-area > .child label {
+    color: #18334c; font-size: 15px;
+}
+progressbar trough {
+    min-height: 10px; background: #dceaf5; border: 0; border-radius: 6px;
+}
+progressbar progress {
+    min-height: 10px; background: linear-gradient(to right, #0067bc, #00a4de);
+    border: 0; border-radius: 6px;
+}
+CSS
+    # Only public artwork and CSS are shared with the invoking desktop user.
+    chmod 755 "$viewer_theme" "$viewer_theme/$gtk" &&
+        chmod 644 "$image" "$viewer_theme/$gtk/gtk.css"
+}
+
+stop_splash() {
+    if [[ -n $viewer_pid ]]; then
+        exec {viewer_fd}>&-
+        wait "$viewer_pid" || :
+        viewer_pid=
+    fi
+    if [[ -n $viewer_theme ]]; then
+        rm -rf -- "$viewer_theme"
+        viewer_theme=
+    fi
+}
+
+start_splash() {
+    local version
+    local -a desktop=() theme=()
+    command -v zenity >/dev/null || return 1
+    if (( EUID == 0 )) && [[ ${SUDO_UID:-0} != 0 ]]; then
+        [[ $SUDO_UID =~ ^[0-9]+$ && ${SUDO_GID:-} =~ ^[0-9]+$ ]] || return 1
+        command -v setpriv >/dev/null || return 1
+        desktop=(setpriv --reuid="$SUDO_UID" --regid="$SUDO_GID" --init-groups --reset-env
+            env "XDG_RUNTIME_DIR=/run/user/$SUDO_UID" "LANG=${LANG:-C.UTF-8}"
+            ${DISPLAY+"DISPLAY=$DISPLAY"} ${WAYLAND_DISPLAY+"WAYLAND_DISPLAY=$WAYLAND_DISPLAY"}
+            ${XAUTHORITY+"XAUTHORITY=$XAUTHORITY"} ${DBUS_SESSION_BUS_ADDRESS+"DBUS_SESSION_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS"})
+    fi
+    version=$(timeout 3 "${desktop[@]}" zenity --version </dev/null 2>/dev/null) || return 1
+    [[ $version == 3.* || $version == 4.* ]] || return 1
+    if [[ $version == 4.* ]]; then viewer_markup=1; fi
+    if prepare_theme "gtk-${version%%.*}.0"; then
+        theme=(env "XDG_CONFIG_HOME=$viewer_theme")
+    fi
+    exec {viewer_fd}> >(exec "${desktop[@]}" "${theme[@]}" zenity --progress \
+        --title="RTD Power Tools · Setup" --width=440 --no-cancel --auto-close \
+        --percentage=0 --text="Preparing installation…" >/dev/null 2>&1)
+    viewer_pid=$!
+    sleep 0.15
+    kill -0 "$viewer_pid" 2>/dev/null
+}
+
+progress() {
+    local index=$1 total=${#steps[@]} i line mark checklist="" percent heading
+    percent=$((100 * index / total))
+    line="${steps[index]:-Installation complete}"
+    printf '[%3d%%] %s\n' "$percent" "$line"
+    [[ -n $viewer_pid ]] || return 0
+    heading="${profile^} installation   ·   Step $((index + 1)) of $total"
+    [[ $profile == vdi ]] && heading="VDI${heading#Vdi}"
+    if (( index == total )); then heading="Installation complete"; fi
+    if (( viewer_markup )); then heading="<b>$heading</b>"; fi
+    for i in "${!steps[@]}"; do
+        line=${steps[i]}
+        if (( i < index )); then
+            mark="✓"
+            if (( viewer_markup )); then mark='<span foreground="#088265"><b>✓</b></span>'; fi
+        elif (( i == index )); then
+            mark="▶"
+            if (( viewer_markup )); then line="<span foreground=\"#0067bc\"><b>$line</b></span>"; fi
+        else
+            mark="○"
+        fi
+        checklist+="\\n$mark   $line"
+    done
+    # Zenity consumes one label update per line, with escaped newlines.
+    if ! (printf '# %s\\n%s\\n\\nOverall progress: %d%%\n%d\n' \
+            "$heading" "$checklist" "$percent" "$percent" >&"$viewer_fd") 2>/dev/null; then
+        stop_splash
+    fi
+}
+
+cleanup_install() {
+    local rc=$?
+    stop_splash
+    if [[ -n $stage ]]; then rm -rf -- "$stage"; fi
+    if (( rc )); then printf 'RTD installation failed (exit %s).\n' "$rc" >&2; fi
+}
+
 checkout() {
     local component=$1 repo=$2 pin=$3 url directory
     directory=$stage/$component
@@ -61,21 +191,27 @@ dependencies() {
     if (( ! noninteractive )) && [[ $profile == headless ]]; then
         command -v dialog >/dev/null || missing+=(dialog)
     fi
-    (( ${#missing[@]} )) || return 0
-    export DEBIAN_FRONTEND=noninteractive
+    if (( ${#missing[@]} )); then install_packages "${missing[@]}"; fi
+    if (( show_gui )) && ! command -v zenity >/dev/null; then
+        install_packages zenity || printf 'Zenity unavailable; continuing in the terminal.\n' >&2
+    fi
+}
+
+install_packages() {
+    local -x DEBIAN_FRONTEND=noninteractive
     if command -v apt-get >/dev/null; then
-        apt-get update
-        apt-get install -y --no-install-recommends "${missing[@]}"
-    elif command -v dnf >/dev/null; then dnf install -y "${missing[@]}"
-    elif command -v yum >/dev/null; then yum install -y "${missing[@]}"
-    elif command -v zypper >/dev/null; then zypper --non-interactive install -y "${missing[@]}"
-    else echo "Install the following prerequisites: ${missing[*]}" >&2; return 1
+        apt-get update && apt-get install -y --no-install-recommends "$@"
+    elif command -v dnf >/dev/null; then dnf install -y "$@"
+    elif command -v yum >/dev/null; then yum install -y "$@"
+    elif command -v zypper >/dev/null; then zypper --non-interactive install -y "$@"
+    else echo "Install the following prerequisites: $*" >&2; return 1
     fi
 }
 
 linux_install() {
     local root="" sources="" profile=auto handoff=tools-only mode=install noninteractive=0 plan=0
-    local script live state arg
+    local script live state arg show_gui=0 defer_splash=0
+    local -a steps=("Check system requirements" "Download Core administration tools")
     local -a original=("$@") flags=()
     script=$(readlink -f -- "$0")
     while (( $# )); do
@@ -99,7 +235,8 @@ linux_install() {
     if [[ $profile == auto ]]; then
         if [[ -s $live/.rtd-profile ]]; then
             profile=$(<"$live/.rtd-profile")
-        elif compgen -G "$root/usr/share/wayland-sessions/*.desktop" >/dev/null ||
+        elif { [[ -z $root ]] && desktop_session; } ||
+             compgen -G "$root/usr/share/wayland-sessions/*.desktop" >/dev/null ||
              compgen -G "$root/usr/share/xsessions/*.desktop" >/dev/null; then
             profile=desktop
         else profile=headless
@@ -122,7 +259,7 @@ linux_install() {
         return 0
     fi
     if [[ -z $root && $EUID != 0 ]]; then
-        exec sudo --preserve-env=DISPLAY,WAYLAND_DISPLAY,XAUTHORITY,XDG_RUNTIME_DIR,DBUS_SESSION_BUS_ADDRESS,RTD_BOOTSTRAP_NO_GUI,_GIT_PROFILE -H bash "$script" "${original[@]}"
+        exec sudo --preserve-env=DISPLAY,WAYLAND_DISPLAY,XAUTHORITY,XDG_RUNTIME_DIR,DBUS_SESSION_BUS_ADDRESS,XDG_CURRENT_DESKTOP,DESKTOP_SESSION,XDG_SESSION_TYPE,SSH_CONNECTION,SSH_TTY,RTD_BOOTSTRAP_NO_GUI,_GIT_PROFILE -H bash "$script" "${original[@]}"
     fi
     if [[ -z $root && -z ${HOME:-} ]]; then export HOME=/root; fi
     if (( noninteractive )); then export RTD_NONINTERACTIVE=1 DEBIAN_FRONTEND=noninteractive; fi
@@ -137,34 +274,52 @@ linux_install() {
         python3 -I "$engine" --root "${root:-/}" --rollback
         return
     fi
+    if [[ $profile != headless ]]; then
+        steps+=("Download desktop applications" "Download themes and wallpapers")
+    fi
+    steps+=("Install and register tools" "Verify installation")
+    trap cleanup_install EXIT
+    if (( ! noninteractive )) && [[ $profile != headless && ${RTD_BOOTSTRAP_NO_GUI:-0} != 1 ]] && desktop_session; then
+        show_gui=1
+        if command -v zenity >/dev/null && command -v curl >/dev/null; then
+            start_splash || { stop_splash; show_gui=0; }
+        else
+            defer_splash=1
+        fi
+    fi
+    progress 0
     printf 'RTD_STEP:admin:done\n'
     if [[ -z $root ]]; then dependencies; fi
     printf 'RTD_STEP:deps:done\n'
+    if (( defer_splash )); then
+        start_splash || { stop_splash; show_gui=0; }
+    fi
     stage=$(mktemp -d "$root/opt/.rtd-fetch.XXXXXXXX")
-    trap 'rm -rf -- "$stage"' EXIT
+    progress 1
     checkout core RTD-Core-Admin-Tools "$core_rev"
     if [[ $profile != headless ]]; then
+        progress 2
         checkout desktop RTD-Desktop-Admin-Tools "$desktop_rev"
+        progress 3
         checkout themes RTD-Themes "$themes_rev"
     fi
     printf 'RTD_STEP:clone:done\n'
+    progress "$((${#steps[@]} - 2))"
     cp -- "$script" "$stage/rtd-me.sh.cmd"
     if [[ $mode == repair ]]; then flags+=(--repair); fi
     local -a install=(python3 -I "$stage/core/core/rtd_install.py" --root "${root:-/}" --profile "$profile"
         --stage "$stage" --installer "$stage/rtd-me.sh.cmd" "${flags[@]}")
-    if [[ $profile != headless && $noninteractive == 0 && ${RTD_BOOTSTRAP_NO_GUI:-0} != 1 &&
-          -n ${DISPLAY:-}${WAYLAND_DISPLAY:-} ]] && python3 -c 'from gi.repository import Gtk' 2>/dev/null; then
-        export RTD_BOOTSTRAP_BANNER_URL="file://$stage/core/core/Media_files/rtd-bootstrap-gui-banner.png"
-        export RTD_BOOTSTRAP_GUI_STARTED_FILE="$stage/gui-started"
-        printf '%s\n' '#!/bin/bash' > "$stage/activate"
-        printf 'exec %q ' "${install[0]}" >> "$stage/activate"
-        printf '%q ' "${install[@]:1}" >> "$stage/activate"
-        if ! python3 "$stage/desktop/core/rtd-bootstrap-progress-gtk.py" "$stage/activate"; then
-            [[ ! -e $stage/gui-started ]] || return 1
-            "${install[@]}"
-        fi
-    else
-        "${install[@]}"
+    "${install[@]}"
+    progress "$((${#steps[@]} - 1))"
+    if [[ ! -s $live/.rtd-install.json || $(<"$live/.rtd-profile") != "$profile" ||
+          ! -x $root/usr/local/bin/rtd-self-update ]]; then
+        printf 'RTD registration verification failed: %s\n' "$live" >&2
+        return 1
+    fi
+    # Release the progress window before the interactive OEM menus take over.
+    if (( show_gui )); then
+        progress "${#steps[@]}"
+        stop_splash
     fi
     printf 'RTD_STEP:stage2:start\n'
     if [[ -z $root ]]; then
@@ -172,12 +327,14 @@ linux_install() {
         if [[ $handoff != tools-only ]]; then
             bash "$live/core/rtd-oem-enable-config.sh" "$profile" "$handoff"
         elif (( ! noninteractive )) && [[ -t 0 ]]; then
+            if (( ! show_gui )); then unset DISPLAY WAYLAND_DISPLAY; fi
             RTD_PROFILE=$profile bash "$live/core/rtd-oem-linux-config.sh"
         fi
         mkdir -p "$state"
         printf '%s\n' "$profile" > "$state/components-ready"
     fi
     printf 'RTD_STEP:complete:done\n'
+    if (( ! show_gui )); then progress "${#steps[@]}"; fi
 }
 
 if [[ ${1:-} == --help || ${1:-} == -h ]]; then usage; exit 0; fi

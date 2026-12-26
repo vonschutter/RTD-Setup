@@ -8,7 +8,11 @@ Use Bash 4.4 or newer on Linux. Check the target with `hostname` and `cat /etc/o
 
 ## Install on Linux
 
-Run `bash rtd-me.sh.cmd --plan` to see the profile and exact component revisions without changing files. Run without `--plan` to install. A graphical session with GTK 3 bindings can show progress. Set `RTD_BOOTSTRAP_NO_GUI=1` to skip that window. This setting does not change the selected components.
+Run `bash rtd-me.sh.cmd --plan` to see the profile and exact component revisions without changing files. Run without `--plan` to install.
+
+On a local X11 or Wayland desktop, the Zenity window checks off each phase as it finishes. The percentage counts completed steps, not downloaded bytes. Closing the window does not cancel setup. After verification the window closes and any interactive configuration menus open separately.
+
+Over SSH, without a desktop session, or during unattended installation, progress appears as text. Use `RTD_BOOTSTRAP_NO_GUI=1 bash rtd-me.sh.cmd` to request terminal setup on a desktop. The progress display does not determine which components are installed.
 
 ![Graphical setup progress](images/bootstrap.png)
 
