@@ -4,6 +4,10 @@
 
 RTD Power Tools is a collection of interactive administration utilities for Linux workstations, remote support, installation media, networking, security checks, and KVM virtual machines. The commands are designed to turn multi-step system tasks into guided terminal or desktop workflows while keeping the underlying Bash scripts inspectable.
 
+**[Open the illustrated task guide](docs/USE_CASES.md)** · [Install and verify](docs/GETTING_STARTED.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [Find a command](docs/TOOLS.md)
+
+After installation, open `/opt/rtd/docs/USE_CASES.md` in a Markdown viewer for the same guide offline. For support over SSH, start with `rtd-simple-support-tool`.
+
 ## Choose A Task
 
 | I want to... | Command | What it does | Important note |
@@ -15,7 +19,7 @@ RTD Power Tools is a collection of interactive administration utilities for Linu
 | Back up a user before a reinstall | `rtd-oem-backup-linux-config` | Builds encrypted archives of selected user data | Provide external or mounted storage |
 | Diagnose or maintain a remote system | `rtd-simple-support-tool` | Presents common support tasks in one menu | Some tasks elevate privileges |
 | View system hardware | `rtd-system-hardware-information` | Shows hardware and sensor information in a dashboard | Desktop UI required |
-| Customize the GNOME desktop | `rtd-theme-studio` | Browse looks, install themes/icons, mix appearance elements, and undo changes | [Theme Studio guide](modules/Theme_Studio/README.md); run as your desktop user |
+| Customize the GNOME desktop | `rtd-theme-studio` | Browse looks, install themes/icons, mix appearance elements, and undo changes | [Theme Studio guide](modules/Theme-Studio/README.md); run as your desktop user |
 | Build a multi-ISO boot USB | `rtd-ventoy-usb` | Installs Ventoy and copies installation media | [Usage guide](modules/oem-ventoy.mod/USAGE.md); erases the selected drive |
 | Build or manage KVM guests | `rtd-vm-tool` | Creates, clones, starts, and maintains virtual machines | Requires KVM/libvirt |
 | Route network traffic through a VPN | `rtd-start-vpn-router` | Configures a Linux host as a VPN gateway | Changes routing/firewall rules; monitors an active service |
@@ -24,10 +28,11 @@ See the full [tool reference](docs/TOOLS.md) or start with the [example workflow
 
 ## Install On Linux
 
-Download and run the bootstrap script:
+On Linux, use a fresh directory, keep the filename and review the script before running it. For an existing installation, normally use [the in-place update](docs/MAINTENANCE.md#update-rtd-itself) instead.
 
 ```
 curl -fsSL https://raw.githubusercontent.com/vonschutter/RTD-Setup/main/rtd-me.sh.cmd -o rtd-me.sh.cmd
+less rtd-me.sh.cmd
 bash ./rtd-me.sh.cmd
 ```
 
@@ -39,38 +44,23 @@ rtd<TAB><TAB>
 
 For first-run guidance, privilege expectations, and log locations, read [Getting Started](docs/GETTING_STARTED.md).
 
-## Common Workflows
+## Common workflows
 
-Set up and maintain a desktop workstation:
+- [Set up a workstation](docs/DESKTOP.md): install one software bundle, inspect the result, save GNOME preferences and undo a look.
+- [Support a machine](docs/MAINTENANCE.md): distinguish OS updates from RTD updates, resume SSH work and diagnose services.
+- [Back up before reinstalling](docs/BACKUP_AND_MEDIA.md): select profiles, verify the archive, test a restore and prepare a **separate** boot USB.
+- [Build a VM lab](docs/VIRTUAL_MACHINES.md): prepare the host, create a server or desktop template, deploy and check a clone.
+- [Use specialist tools](docs/MORE_TOOLS.md): mount a share, work with files, review security settings, set up networking and find other platform tools.
 
-```
-rtd-oem-bundle-manager
-rtd-oem-tweaks
-rtd-update-system
-```
-
-Back up a computer before reinstalling its operating system:
-
-```
-rtd-oem-backup-linux-config
-rtd-ventoy-usb
-```
-
-Support a Linux computer over SSH:
-
-```
-rtd-simple-support-tool
-rtd-update-system --show
-```
-
-More detailed examples, including virtual machines and VPN gateways, are in [Use Cases](docs/USE_CASES.md).
+![Simple Support: select a category, then an action](modules/simple-support-tool.mod/Media_files/1-main_menu.png)
 
 ## Documentation
 
 | Document | Intended reader |
 | --- | --- |
 | [Getting Started](docs/GETTING_STARTED.md) | Anyone installing or running RTD tools |
-| [Use Cases](docs/USE_CASES.md) | Users choosing tools for a real task |
+| [Illustrated task guide](docs/USE_CASES.md) | Step-by-step instructions, screenshots and expected results |
+| [Troubleshooting](docs/TROUBLESHOOTING.md) | Recovering from errors and collecting useful details |
 | [Ventoy USB Creator](modules/oem-ventoy.mod/USAGE.md) | Users creating, updating, or adding ISOs to a branded Ventoy USB |
 | [Tool Reference](docs/TOOLS.md) | Users looking up a specific `rtd-*` command |
 | [Modules](modules/README.md) | Contributors and users browsing module packages |

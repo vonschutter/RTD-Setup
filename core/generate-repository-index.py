@@ -19,6 +19,7 @@ CORE_PURPOSES = {
     "core/_rtd_recipies.info": "Software bundle recipes consumed by the bundle managers.",
     "core/_locations.info": "Tool registration and launcher metadata.",
     "core/_branding.info": "Shared product names, paths, URLs, and presentation defaults.",
+    "core/rtd-login-setup.sh": "Install and repair RTD login greetings and local-only X11 startup.",
     "core/rtd-oem-enable-config.sh": "Register and configure RTD during automated Linux installs.",
     "core/rtd-oem-linux-config.sh": "Linux OEM workstation/server/VM configuration entry point.",
     "core/rtd-vm-template-finalize-linux.sh": "Install default bundles and reseal Linux VM templates.",
@@ -29,7 +30,7 @@ CORE_PURPOSES = {
 }
 
 MODULE_PURPOSES = {
-    "Theme_Studio": "Browse and install GNOME themes/icons, compose looks, and recover user-local appearance changes.",
+    "Theme-Studio": "Browse and install GNOME themes/icons, compose looks, and recover user-local appearance changes.",
     "Security-tool.mod": "Interactive security auditing and hardening actions.",
     "gnome-shell-extension-installer.mod": "Search for and install GNOME Shell extensions.",
     "light-weight-office-games.mod": "Install a curated group of lightweight desktop games.",

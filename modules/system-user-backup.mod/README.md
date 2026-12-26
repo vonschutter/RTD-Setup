@@ -24,18 +24,7 @@ List available backup profiles:
 rtd-oem-backup-linux-config --no-gui --list-profiles
 ```
 
-Create a backup from the CLI:
-
-```bash
-printf '%s' 'your strong passphrase' > /tmp/rtd-backup-pass
-chmod 600 /tmp/rtd-backup-pass
-rtd-oem-backup-linux-config --no-gui \
-  --backup \
-  --profiles documents,pictures,firefox \
-  --destination /media/$USER/BackupDrive \
-  --passphrase-file /tmp/rtd-backup-pass
-rm -f /tmp/rtd-backup-pass
-```
+[Follow the backup and restore walkthrough](../../docs/BACKUP_AND_MEDIA.md#estimate-from-a-terminal) for a terminal example that reads and confirms the passphrase without putting it into shell history. It also explains how to check the destination, verify the archive and restore into a private staging directory.
 
 ## Run Directly From GitHub
 
@@ -60,19 +49,7 @@ curl -fsSL https://raw.githubusercontent.com/vonschutter/RTD-Setup/main/modules/
 bash /tmp/rtd-oem-backup-linux-config
 ```
 
-CLI backup direct from GitHub:
-
-```bash
-printf '%s' 'your strong passphrase' > /tmp/rtd-backup-pass
-chmod 600 /tmp/rtd-backup-pass
-bash <(curl -fsSL https://raw.githubusercontent.com/vonschutter/RTD-Setup/main/modules/system-user-backup.mod/rtd-oem-backup-linux-config) \
-  --no-gui \
-  --backup \
-  --profiles documents,pictures,firefox \
-  --destination /media/$USER/BackupDrive \
-  --passphrase-file /tmp/rtd-backup-pass
-rm -f /tmp/rtd-backup-pass
-```
+For a command-line backup, first download and review the script, then use the [headless example](../../docs/BACKUP_AND_MEDIA.md#estimate-from-a-terminal) with `bash ./rtd-oem-backup-linux-config` in place of the installed command. Keep the passphrase and destination private.
 
 Direct execution requires `bash` 4.4 or newer and either `curl` or `wget` for bootstrap downloads. Runtime dependencies such as `zstd`, `gpg`, `pv`, `tar`, `sha256sum`, Python, and GTK bindings are checked through RTD `_rtd_library` dependency helpers and installed through the native package manager where possible.
 
@@ -124,7 +101,7 @@ The manifest records the tool version, timestamp, hostname, backup user, selecte
 
 ## Restore
 
-Verify the checksum:
+See [Test a restore](../../docs/BACKUP_AND_MEDIA.md#test-a-restore-before-reinstalling) for a complete rehearsal. Verify the checksum against the intended file; the checksum record can contain the original absolute path:
 
 ```bash
 sha256sum -c user-backup.tar.zst.gpg.sha256

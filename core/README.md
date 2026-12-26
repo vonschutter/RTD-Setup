@@ -12,6 +12,7 @@ This document is for module authors and maintainers. Users looking for commands 
 | `_rtd_recipies.info` | Software bundles and installation recipes |
 | `_branding.info` and location configuration | RTD names, paths, URLs, and presentation defaults |
 | `sigs/` | Hashes used when verifying packaged OEM applications |
+| `rtd-login-setup.sh` | Install or repair the interactive login greeting and local X11 startup guard |
 | `rtd-oem-enable-config.sh` | Registration/configuration path used during automated installs |
 | `rtd-oem-linux-config.sh` | Linux workstation, server, or VM configuration entry point |
 | `rtd-vm-template-finalize-linux.sh` | Default bundle installation and validated VM template reseal |
@@ -52,6 +53,21 @@ Major function namespaces include:
 | `kvm::`, `whonix::` | Virtual-machine and specialized guest workflows |
 | `template::`, `library::` | Configuration generation and library internals |
 | `tool::` | General administration and media helpers |
+
+## Repair the login greeting on existing guests
+
+During OEM setup, Debian-family images with `/etc/update-motd.d` use a quote generator there. Fedora, RHEL, SUSE and other systems without that dynamic mechanism get a guarded interactive shell hook in `/etc/profile.d`. Files in `/etc/motd.d` are displayed as text, not executed. The hook skips non-interactive commands, nested shells and users with `~/.hushlogin`. It reads nonempty lines from `/opt/rtd/config/kens_quotes.txt` as data.
+
+For an existing guest, copy the current [login helper](rtd-login-setup.sh) to the guest, review it and run these commands from its directory:
+
+```bash
+bash rtd-login-setup.sh --user
+sudo bash rtd-login-setup.sh --system
+```
+
+The first command backs up the current account’s Bash configuration if it contains RTD’s old unconditional X11 commands. It replaces only those lines with a local-display guard. Run it as each affected user, not with sudo. The second command installs the system greeting and removes matching legacy RTD quote and neofetch scripts from the static message directory. It does not replace the administrator’s main MOTD or re-run OEM registration. If the quotes file is missing, restore it before expecting a quote. Reconnect in a new interactive login to verify the result.
+
+Prompt icons are drawn by the local terminal emulator. Select a patched monospace font such as SauceCodePro Nerd Font on the SSH client.
 
 ## Loading The Library
 

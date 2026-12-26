@@ -11,7 +11,7 @@ An independent GTK4/Libadwaita GNOME appearance studio, inspired by the public L
 From the checkout:
 
 ```bash
-./modules/Theme_Studio/rtd-theme-studio
+./modules/Theme-Studio/rtd-theme-studio
 ```
 
 After RTD registers the module commands:
@@ -104,9 +104,9 @@ Appearance rollback does not uninstall families downloaded for a look. A hard in
 ## Validation
 
 ```bash
-python3 -m unittest discover -s modules/Theme_Studio/tests -v
-python3 modules/Theme_Studio/tests/smoke_gtk.py
-bash -n modules/Theme_Studio/rtd-theme-studio
+python3 -m unittest discover -s modules/Theme-Studio/tests -v
+python3 modules/Theme-Studio/tests/smoke_gtk.py
+bash -n modules/Theme-Studio/rtd-theme-studio
 ```
 
 Unit tests use temporary homes and simulated settings, covering transactional failures, recovery, concurrent operations, GTK4 preservation, protected removal, path validation, and archive handling. The GTK smoke test requires a display and opens the actual application with a temporary home and the GSettings memory backend; it does not alter desktop appearance. Online catalog/build validation is documented in [Validation](VALIDATION.md).

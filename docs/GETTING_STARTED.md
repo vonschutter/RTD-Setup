@@ -1,90 +1,67 @@
-# Getting Started With RTD Power Tools
+# Install RTD Power Tools and check your first session
 
-[Back to README](../README.md) | [Use Cases](USE_CASES.md) | [Tool Reference](TOOLS.md)
+[Project home](../README.md) · [Task guide](USE_CASES.md) · [Command reference](TOOLS.md) · [Troubleshooting](TROUBLESHOOTING.md)
 
-RTD Power Tools installs interactive `rtd-*` commands that assist with common Linux administration, desktop setup, support, media creation, networking, and virtualization tasks.
+RTD-Setup installs a collection of commands, not a single control panel. For a first visit, install on a spare Linux machine or a disposable VM, check that the commands are registered and open **System information**. You can stop there without selecting any optional bundles.
 
-## Installation
+## Before you start
 
-On Linux, download and run the bootstrap script:
+1. Decide **which machine to change**. Run `hostname`, `whoami` and `cat /etc/os-release` there. In an SSH window this is the remote computer. Run the bootstrap as your normal administrative user; it requests elevation itself.
+2. Check Bash with `bash --version` (4.4 or newer for the Linux library). Check free space with `df -h /opt /var "$HOME"`. Make sure the configured package repositories and GitHub are reachable. On a company network check proxy and certificate policy first.
+3. Save your work. Copy important data and any local changes to `/opt/rtd` somewhere independent. A bootstrap run can replace an existing installation. If RTD is already installed and you just need updates, use [Update RTD itself](MAINTENANCE.md#update-rtd-itself) instead.
+4. For a graphical workstation, open a terminal **inside the intended user's desktop**. For an SSH-only server use a terminal with a TTY. A desktop app cannot display on a text-only console just because the shell has administrator rights.
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/vonschutter/RTD-Setup/main/rtd-me.sh.cmd -o rtd-me.sh.cmd
-bash ./rtd-me.sh.cmd
-```
+## Install on Linux
 
-The installer may request administrator privileges. Installed Linux tools and their module files are normally placed under `/opt/rtd`.
+1. Create a fresh working directory and download the installer. Keep its original name: the bootstrap uses the first three characters to determine the product name and installation paths.
 
-## Discover Commands
+   ```bash
+   mkdir -p "$HOME/Downloads/RTD-Setup"
+   cd "$HOME/Downloads/RTD-Setup"
+   curl -fL https://raw.githubusercontent.com/vonschutter/RTD-Setup/main/rtd-me.sh.cmd -o rtd-me.sh.cmd
+   ```
 
-After installation, use shell completion to see available commands:
+   With wget instead of curl: `wget -O rtd-me.sh.cmd https://raw.githubusercontent.com/vonschutter/RTD-Setup/main/rtd-me.sh.cmd`. Stop if the download fails.
 
-```bash
-rtd<TAB><TAB>
-```
+2. Review the file with `less rtd-me.sh.cmd`. It downloads the current repository and can install software and change system configuration. Running it from a Git checkout still uses the bootstrap's download path. Only continue if you trust the source.
+3. Run **one** of these commands. The first uses the graphical progress window when available. Choose the second to keep bootstrap progress in the terminal. It does not make later configuration unattended.
 
-Use the [Tool Reference](TOOLS.md) when you know a command name, or [Use Cases](USE_CASES.md) when you know the job but not the command.
+   ```bash
+   bash ./rtd-me.sh.cmd
+   # Alternative for a text session:
+   # RTD_BOOTSTRAP_NO_GUI=1 bash ./rtd-me.sh.cmd
+   ```
 
-## Good First Commands
+4. Respond to the local administrator prompt. Follow the package, download and registration stages. An existing installation can be archived beside the old directory as a timestamped `.bakup.zip`. A first installation has nothing to back up.
+5. Keep the original terminal open. The next stage can open a separate window. On a graphical machine review **Bundle Manager**; on a server review the terminal setup choices. Review defaults before accepting. Skip roles you do not want and do not select a reboot until you are ready.
 
-| Goal | Command |
-| --- | --- |
-| Install selected application bundles on a new workstation | `rtd-oem-bundle-manager` |
-| Apply optional GNOME desktop defaults | `rtd-oem-tweaks` |
-| Update installed applications and packages | `rtd-update-system` |
-| Review updates installed today without changing the system | `rtd-update-system --show` |
-| Display hardware information | `rtd-system-hardware-information` |
+![RTD System Setup with the repository installed and registration in progress](images/bootstrap.png)
 
-## User Interface And Remote Sessions
+*The installation and backup screenshots in this guide use the actual windows with sample data. In this example registration is still pending. A downloaded repository is not a finished installation.*
 
-Some tools use graphical interfaces such as Zenity or YAD and are intended for a logged-in desktop session. Other tools use terminal/dialog interfaces and are suitable for SSH support work. The tool reference identifies the expected interface where it matters.
+## Confirm installation
 
-For remote support, a useful starting point is:
+1. Open a new terminal or run `hash -r` in Bash. Check the commands and library:
 
-```bash
-rtd-simple-support-tool
-```
+   ```bash
+   command -v rtd-self-update rtd-update-system rtd-simple-support-tool
+   test -r /opt/rtd/core/_rtd_library && echo "RTD library found"
+   ```
 
-## Administrator Privileges
+2. Expect paths for each command, usually under `/usr/local/bin` or `/bin`. Type `rtd-` and press **Tab** twice for completion. If a command is absent, [check registration and PATH](TROUBLESHOOTING.md#command-not-found).
+3. Run `rtd-simple-support-tool`. Choose **System → System information**. Check the hostname and distribution. Press **Esc** to return and **Q** to exit the curses menu. For the classic interface run `rtd-simple-support-tool --dialog`.
+4. Run `rtd-update-system --show` to see today's recorded updates. This is a report, not a request to upgrade the computer. No entries may simply mean nothing was updated today.
 
-Read-only reporting operations may run without elevation. Tools that install packages, manage `/opt/rtd`, configure networking or security, write removable drives, or define system virtual machines require `sudo`, `pkexec`, or an equivalent authorization prompt.
+![Simple Support with System information selected](../modules/simple-support-tool.mod/Media_files/1-main_menu.png)
 
-Before executing an unfamiliar tool, review its module README and built-in `--help` output when provided.
+## Choose what to do next
 
-## Updates And Logs
+- **New desktop:** [Install a bundle, adjust GNOME, save and undo a look](DESKTOP.md).
+- **Remote machine:** [Check services, logs, users or a missing package](MAINTENANCE.md).
+- **Reinstall:** [Back up, test a restore and prepare a separate USB drive](BACKUP_AND_MEDIA.md).
+- **Lab:** [Build a VM template and deploy a copy](VIRTUAL_MACHINES.md).
+- **Other tools or platforms:** [File utilities, VPN, security, specialist apps, Windows and macOS](MORE_TOOLS.md).
 
-Update software installed on the system:
+## Find help offline
 
-```bash
-rtd-update-system
-```
-
-Review package activity for the current day:
-
-```bash
-rtd-update-system --show
-```
-
-Update the RTD toolset itself:
-
-```bash
-rtd-self-update
-```
-
-`rtd-self-update` stages new repository content, backs up `/opt/rtd` under `/opt/backup`, and synchronizes updates into the installation. Its refresh/reinitialize option performs a clean replacement when local or orphaned files must be discarded.
-
-System-level RTD logs are generally written under `/var/log/rtd`. User-level operations may use `~/.config/rtd/log`.
-
-## Operations Requiring Care
-
-| Operation | Tool | Why to review it carefully |
-| --- | --- | --- |
-| USB creation | `rtd-ventoy-usb` | Erases and formats the selected target drive |
-| VPN gateway setup | `rtd-start-vpn-router` | Changes routing/firewall behavior; monitors an active service on no-argument launch |
-| Security configuration | `rtd-security-tool` | May alter firewall, audit, password, or intrusion-detection configuration |
-| User backup | `rtd-oem-backup-linux-config` | Creates encrypted archives; passphrase and destination are essential |
-| Virtual machines | `rtd-vm-tool`, `rtd-macos-kvm`, `rtd-setup-whonix.sh` | Installs virtualization dependencies and creates disk images/domains |
-
-## Developers And Module Authors
-
-If you are adding commands or working directly with shared functions, read the [Core Library documentation](../core/README.md) and [Module Index](../modules/README.md).
+Open `/opt/rtd/docs/USE_CASES.md` in a Markdown viewer, or read it with `less /opt/rtd/docs/USE_CASES.md`. The images are local. Keep the adjacent `modules` directory if you copy the documentation. From a checkout use `docs/USE_CASES.md`. For implementation details, see the [core manual](../core/README.md).

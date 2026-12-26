@@ -1,126 +1,36 @@
-# RTD Power Tools Use Cases
+# RTD Power Tools: illustrated task guide
 
-[Back to README](../README.md) | [Getting Started](GETTING_STARTED.md) | [Tool Reference](TOOLS.md)
+[Project home](../README.md) · [Install and verify](GETTING_STARTED.md) · [All commands](TOOLS.md) · [Fix a problem](TROUBLESHOOTING.md)
 
-These examples describe tasks RTD tools are intended to simplify. Review the referenced module documentation before running commands that write disks, modify networking, or make system configuration changes.
+Choose the job, not the script name. Each guide explains where to run the command, what to select and how to check the result. Screenshots show examples; your hostnames, applications, drives and versions will differ.
 
-## Configure A Fresh Linux Workstation
-
-Use this after installing a desktop distribution or rebuilding a personal workstation.
-
-```bash
-rtd-oem-bundle-manager
-rtd-oem-tweaks
-rtd-update-system
-```
-
-| Tool | Use in this workflow |
+| I want to… | Open this walkthrough |
 | --- | --- |
-| `rtd-oem-bundle-manager` | Select application or configuration bundles by task rather than installing each package manually |
-| `rtd-oem-tweaks` | Apply optional GNOME desktop usability defaults |
-| `rtd-theme-manager` | Optionally apply a familiar GNOME visual preset |
-| `rtd-update-system` | Bring native packages, Flatpaks, and snaps up to date |
+| Install RTD or find the commands | [Install and verify your first session](GETTING_STARTED.md#install-on-linux) |
+| Check today's changes or update the OS packages | [System updates](MAINTENANCE.md#update-system-software) |
+| Get a newer RTD version or repair menu shortcuts | [RTD update versus replacement](MAINTENANCE.md#update-rtd-itself) |
+| Work over SSH and survive a disconnect | [Simple Support and Byobu](MAINTENANCE.md#support-a-linux-computer-remotely) |
+| Diagnose load, logs or a stopped service | [System and service checks](MAINTENANCE.md#diagnose-a-service) |
+| Manage accounts, groups or packages | [Administration](MAINTENANCE.md#work-with-users-and-groups) |
+| Install, inspect or remove bundles | [Bundle Manager](DESKTOP.md#configure-a-fresh-linux-workstation) |
+| Change GNOME settings or move a tweak profile | [OEM Tweaks](DESKTOP.md#change-and-save-gnome-tweaks) |
+| Apply a look, install an extension or undo a change | [Theme Studio and extensions](DESKTOP.md#try-a-look-and-revert-it) |
+| Back up a user or virtual machines | [Select profiles and estimate space](BACKUP_AND_MEDIA.md#back-up-a-user) |
+| Check a backup before reinstalling | [Verify and restore to staging](BACKUP_AND_MEDIA.md#test-a-restore-before-reinstalling) |
+| Prepare an unattended installation image | [Build and test an ISO](BACKUP_AND_MEDIA.md#build-an-unattended-installation-iso) |
+| Create a boot USB or add ISOs without wiping it | [Ventoy operations](BACKUP_AND_MEDIA.md#create-or-update-a-ventoy-usb) |
+| Create a KVM template, deploy a copy or start a VM | [Virtual machine lab](VIRTUAL_MACHINES.md) |
+| Fix a login banner or SSH prompt | [Guest login repair](TROUBLESHOOTING.md#login-shows-a-script-or-an-xhost-error) |
+| Use an SMB share, compress files or restore audio | [Everyday utilities](MORE_TOOLS.md#mount-an-smb-share) |
+| Check security or configure a VPN | [Host checks and networking](MORE_TOOLS.md#inspect-or-harden-a-linux-host) |
+| Use the Windows/macOS tools or optional apps | [Specialist workflows](MORE_TOOLS.md#configure-windows-or-macos) |
 
-Expect software downloads and desktop setting changes. Run the desktop tools as the desktop user so settings are applied to the intended account.
+## Three useful starting points
 
-## Support A Linux Computer Remotely
+**New workstation:** [Install](GETTING_STARTED.md) → [choose one bundle](DESKTOP.md) → [check software updates](MAINTENANCE.md) → [back up](BACKUP_AND_MEDIA.md). Apply cosmetic changes last so you can distinguish setup problems from desktop changes.
 
-Use this when investigating or maintaining a machine through SSH or a local terminal.
+**Remote support:** Confirm the host, start [Simple Support](MAINTENANCE.md#support-a-linux-computer-remotely), capture the symptom and check status before changing anything. Arrange a second connection before a network or SSH change. Verify the fix with the affected user.
 
-```bash
-rtd-simple-support-tool
-rtd-update-system --show
-```
+**Reinstall:** Make a [backup and test extraction](BACKUP_AND_MEDIA.md), disconnect the backup drive, prepare separate installation media and reinstall. Restore files selectively; do not overwrite the new home directory wholesale.
 
-`rtd-simple-support-tool` groups common support functions such as system reporting, update tasks, and maintenance operations. `rtd-update-system --show` is a read-only way to check what package activity occurred today before deciding whether further changes are required.
-
-For a local graphical session, add:
-
-```bash
-rtd-system-hardware-information
-```
-
-## Back Up And Reinstall A User Computer
-
-Use this before changing a distribution, replacing a drive, or rebuilding a workstation.
-
-```bash
-rtd-oem-backup-linux-config
-rtd-ventoy-usb
-```
-
-1. Use `rtd-oem-backup-linux-config` to create encrypted archives of the required user data and configuration.
-2. Confirm the backup archive can be found on the external or mounted destination.
-3. Use `rtd-ventoy-usb` to prepare installation media only after confirming the correct removable drive.
-4. After installation, restore required user files and run `rtd-oem-bundle-manager` to re-add selected application bundles.
-
-`rtd-ventoy-usb` erases its selected device. It must not be pointed at the disk holding the only copy of a backup.
-
-## Maintain The RTD Installation
-
-Use this when the tools themselves need to be refreshed from the repository.
-
-```bash
-rtd-self-update
-```
-
-The normal update path stages a new checkout, backs up the current `/opt/rtd` contents, then synchronizes the staged repository into place while retaining unmatched local files. Choose refresh/reinitialize only when a clean replacement is required because local files are stale or inconsistent.
-
-## Build A Virtual Test Lab
-
-Use this for operating-system testing, reusable server or desktop guests, and specialized guest environments.
-
-```bash
-rtd-vm-tool
-```
-
-Related specialized commands:
-
-```bash
-rtd-macos-kvm doctor
-sudo rtd-macos-kvm prepare --version sonoma
-sudo rtd-setup-whonix.sh
-```
-
-| Tool | Appropriate purpose |
-| --- | --- |
-| `rtd-vm-tool` | Common KVM/libvirt desktop and server guest workflows |
-| `rtd-macos-kvm` | Preparing supported macOS recovery installation assets and defining a guest |
-| `rtd-setup-whonix.sh` | Deploying Whonix Gateway and Workstation guests |
-
-These tools require a KVM-capable host and may install packages or create large VM images. For macOS guests, comply with applicable Apple licensing requirements.
-
-## Create A VPN Gateway
-
-Use this when a dedicated Linux host or VM should forward LAN traffic through a VPN client.
-
-```bash
-sudo rtd-start-vpn-router
-```
-
-The tool configures routing and firewall rules and can assist with supported VPN clients. Set a stable address for the gateway host before directing client devices to it. Perform this workflow from a connection path that will not be lost if routing changes require correction.
-
-Use `sudo rtd-start-vpn-router --install` to enable automatic startup after reboot. When that service is already active, running `sudo rtd-start-vpn-router` with no parameters opens the monitor only instead of starting another VPN connection.
-
-For simple interactive NordVPN use on one computer, use:
-
-```bash
-rtd-nordvpn
-```
-
-## Inspect Or Harden A Linux Host
-
-Use the menu-driven security tool for configuration actions:
-
-```bash
-rtd-security-tool
-```
-
-Use `rtd-check-sec` for read-only inspection of executable or kernel hardening indicators:
-
-```bash
-rtd-check-sec --file /usr/bin/ssh
-rtd-check-sec --kernel
-```
-
-Security tool actions can change firewall, audit, malware-scanning, or system-hardening settings. `rtd-check-sec` is suited to checking mitigation status before making configuration decisions.
+**Which RTD product?** The VM Tool in this repository is a local KVM administration workflow. [RTD Virtualization Workstation](https://github.com/vonschutter/RTD-Virtualization-Workstation) is a separate GTK application with local and SSH hosts, an embedded console, snapshots and its own **F1** handbook.

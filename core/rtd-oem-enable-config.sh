@@ -249,103 +249,10 @@ wisdom_quotes_setup() {
 
 # --- MOTD (Message Of The Day) Configuration ---
 configure_motd() {
-	system::log_item "Configuring MOTD..."
-	local motd_scripts_dir=""
-	local motd_wisdom_script_path=""
-	local neofetch_script_path=""
-
-	# Determine standard MOTD scripts directory
-	if [[ -d /etc/update-motd.d ]]; then
-		motd_scripts_dir="/etc/update-motd.d"
-	elif [[ -d /etc/motd.d ]]; then # Older systems or different configurations
-		motd_scripts_dir="/etc/motd.d"
-	fi
-
-	if [[ -z "$motd_scripts_dir" ]]; then
-		system::log_item "⛔ WARNING: No standard MOTD script directory (/etc/update-motd.d or /etc/motd.d) found."
-		system::log_item "⛔ Attempting Red Hat/Fedora specific dynamic MOTD setup if applicable."
-		# Fall through to distro-specific logic which might handle this
-	else
-		motd_wisdom_script_path="${motd_scripts_dir}/55-rtd-wisdom" # Use consistent naming
-		neofetch_script_path="${motd_scripts_dir}/50-rtd-neofetch" # Use consistent naming
-	fi
-
-	# Set the MOTD to display a random quote from the file
-	if [[ -n "$motd_wisdom_script_path" ]]; then
-		system::log_item "Creating wisdom MOTD script: ${motd_wisdom_script_path}"
-		# Use printf for the script content to handle special characters and ensure newlines
-		printf '#!/bin/bash\n' > "$motd_wisdom_script_path"
-		printf '# Displays a random quote from the specified file.\n\n' >> "$motd_wisdom_script_path"
-		# Use a more robust way to get a random line (shuf if available, otherwise awk)
-		# Ensure the variable is correctly quoted within the generated script
-		printf 'readonly QuoteFile="%s"\n' "$RTD_WISDOM_QUOTES_PATH" >> "$motd_wisdom_script_path"
-		printf 'if [[ -f "$QuoteFile" && -s "$QuoteFile" ]]; then\n' >> "$motd_wisdom_script_path"
-		# Use shuf if available, otherwise fallback to awk for random line
-		printf '  if command -v shuf > /dev/null; then\n' >> "$motd_wisdom_script_path"
-		printf '    shuf -n 1 "$QuoteFile"\n' >> "$motd_wisdom_script_path"
-		printf '  else\n' >> "$motd_wisdom_script_path"
-		printf '    awk -v "max=\$(wc -l < \"\$QuoteFile\")" \'\''BEGIN{srand(); l=int(rand()*max)+1} NR==l{print; exit}'\'' "$QuoteFile"\n' >> "$motd_wisdom_script_path"
-		printf '  fi\n' >> "$motd_wisdom_script_path"
-		printf 'fi\n' >> "$motd_wisdom_script_path"
-
-		if ! chmod +x "$motd_wisdom_script_path"; then
-			system::log_item "⛔ ERROR: Failed to make ${motd_wisdom_script_path} executable."
-		fi
-	fi
-
-	# Neofetch MOTD script
-	if [[ -n "$neofetch_script_path" ]] && command -v neofetch &>/dev/null; then
-		system::log_item "Creating neofetch MOTD script: ${neofetch_script_path}"
-		printf '#!/bin/bash\nneofetch\n' > "$neofetch_script_path"
-		if ! chmod +x "$neofetch_script_path"; then
-			system::log_item "⛔ ERROR: Failed to make ${neofetch_script_path} executable."
-		fi
-	elif [[ -n "$neofetch_script_path" ]]; then
-		system::log_item "⛔ INFO: neofetch command not found, skipping neofetch MOTD script."
-	fi
-
-	# Distribution-specific MOTD handling (e.g., for systems without /etc/update-motd.d)
-	local dtype="unknown"
-	dtype=$(system::distribution_type) 
-
-	if [[ "$dtype" == "fedora" || "$dtype" == "rhel" || "$dtype" == "centos" ]]; then
-		if [[ -z "$motd_scripts_dir" ]]; then # Only if standard dirs weren't found
-		system::log_item "Setting up systemd timer for dynamic MOTD on Fedora/RHEL-like system..."
-		local motd_update_script_path="/usr/local/sbin/rtd-update-motd.sh"
-		local motd_service_path="/etc/systemd/system/rtd-update-motd.service"
-		local motd_timer_path="/etc/systemd/system/rtd-update-motd.timer"
-
-		# Create the script that generates /etc/motd
-		printf '#!/bin/bash\n' > "$motd_update_script_path"
-		printf '# Aggregates MOTD content for /etc/motd.\n\n' >> "$motd_update_script_path"
-		printf 'readonly MOTD_FILE="/etc/motd"\n' >> "$motd_update_script_path"
-		printf '(\n' >> "$motd_update_script_path"
-		# Execute the wisdom script if it was intended (even if not in standard dir)
-		if [[ -f "/usr/local/sbin/rtd-wisdom-motd.sh" ]]; then # Assuming we'd place it here
-			printf '  /usr/local/sbin/rtd-wisdom-motd.sh\n' >> "$motd_update_script_path"
-		fi
-		if command -v neofetch &>/dev/null; then
-			printf '  neofetch\n' >> "$motd_update_script_path"
-		fi
-		printf ') > "$MOTD_FILE"\n' >> "$motd_update_script_path"
-		chmod +x "$motd_update_script_path"
-
-		# Create systemd service
-		printf '[Unit]\nDescription=Update RTD MOTD\n\n' > "$motd_service_path"
-		printf '[Service]\nType=oneshot\nExecStart=%s\n' "$motd_update_script_path" >> "$motd_service_path"
-
-		# Create systemd timer
-		printf '[Unit]\nDescription=Run RTD MOTD update daily and on boot\n\n' > "$motd_timer_path"
-		printf '[Timer]\nOnBootSec=2min\nOnUnitActiveSec=24h\nUnit=%s\n\n' "$(basename "$motd_service_path")" >> "$motd_timer_path"
-		printf '[Install]\nWantedBy=timers.target\n' >> "$motd_timer_path"
-
-		systemctl daemon-reload || system::log_item "WARNING: Failed to reload systemd daemon."
-		systemctl enable --now "$(basename "$motd_timer_path")" || system::log_item "WARNING: Failed to enable/start MOTD timer."
-		system::log_item "Dynamic MOTD setup via systemd timer completed for Fedora/RHEL-like system."
-		fi		
-	fi
+	system::log_item "Configuring the RTD login greeting..."
+	# Keep OEM setup and repairs on already-installed guests on the same path.
+	bash "$CORE_DIR/rtd-login-setup.sh" --system "$RTD_WISDOM_QUOTES_PATH"
 }
-
 
 
 tty_login_banner() {

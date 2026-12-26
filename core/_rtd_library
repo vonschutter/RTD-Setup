@@ -10918,6 +10918,23 @@ EOF
 }
 
 
+system::configure_local_xhost() {
+	# Edit shell startup as the account owner, not as root following a user's links.
+	local user=$1 helper="${_OEM_DIR:-/opt/rtd}/core/rtd-login-setup.sh"
+	if [[ ! -r $helper ]]; then
+		write_warning "Missing RTD login helper: $helper"
+		return 1
+	fi
+	if [[ $user == "$(id -un)" ]]; then
+		bash "$helper" --enable-xhost
+	elif (( EUID == 0 )); then
+		runuser -u "$user" -- bash "$helper" --enable-xhost
+	else
+		return 1
+	fi
+}
+
+
 system::set_oem_elevated_privilege_gui() {
 	# Description
 	# This function configures the local X environment to allow root to display GUI applications.
@@ -10954,7 +10971,7 @@ system::set_oem_elevated_privilege_gui() {
 	# This will append the necessary configurations to the .bashrc files of the specified user and the root user.
 	# Function Behavior:
 	#
-	#     The function appends xhost local:root to the .bashrc file in the home directory of $_OEM_USER.
+	#     The function grants the local root user X access only from local graphical sessions.
 	#     This command allows the root user to display GUI applications on the local X server.
 	#     It also appends export XAUTHORITY=/home/${_OEM_USER}/.Xauthority to /root/.bashrc. This export
 	#     sets the XAUTHORITY environment variable for the root user, pointing to the .Xauthority file in
@@ -11006,8 +11023,7 @@ system::set_oem_elevated_privilege_gui() {
 
 		# Ensure the commands are idempotent: don't add lines if they already exist
 		if [[ -n "${_home_dir}" && -d "${_home_dir}" ]]; then
-			[[ -f "${user_bashrc}" ]] || touch "${user_bashrc}"
-			grep -qxF 'xhost local:root' "${user_bashrc}" || echo "xhost local:root" >>"${user_bashrc}"
+			system::configure_local_xhost "$_target_user" || return 1
 		else
 			write_warning "Cannot resolve home directory for user ${_target_user}; skipping user .bashrc update."
 		fi
@@ -11015,14 +11031,14 @@ system::set_oem_elevated_privilege_gui() {
 			grep -qxF "export XAUTHORITY=${_home_dir}/.Xauthority" "${root_bashrc}" || echo "export XAUTHORITY=${_home_dir}/.Xauthority" >>"${root_bashrc}"
 		fi
 
-		write_information "🚧 Editing bashrc: xhost local:root in ${user_bashrc}"
+		write_information "🚧 Editing bashrc: local X11 access in ${user_bashrc}"
 		write_information "🚧 Editing bashrc: export XAUTHORITY=${_home_dir}/.Xauthority in ${root_bashrc}"
 		;;
 	--disable | -d)
 		write_status "🚧 Disabling GUI elevated privileges..."
 		# Use sed to remove the specific lines added during the enable step
 		if [[ -f "${user_bashrc}" ]]; then
-			sed -i '/xhost local:root/d' "${user_bashrc}"
+			sed -i -E '/^[[:space:]]*xhost local:root( >\/dev\/null)?[[:space:]]*$/d; /# RTD local X11$/d' "${user_bashrc}"
 			write_information "🚧 Removed xhost command from ${user_bashrc}"
 		else
 			write_warning "⛔ ${user_bashrc} does not exist; skipping user bashrc cleanup."
@@ -12580,7 +12596,7 @@ oem::rtd_reset_default_environment_config() {
 		# Remove 'xhost local:root' if it exists in the real .bashrc or its symlink target
 		file_path="/home/${SUDO_USER}/.bashrc"
 		real_path=$(readlink -f "$file_path") # -f ensures the real path is returned even if it's not a symlink
-		sed -i '/xhost\ local:root/d' "$real_path"
+		sed -i -E '/^[[:space:]]*xhost local:root( >\/dev\/null)?[[:space:]]*$/d; /# RTD local X11$/d' "$real_path"
 		write_status "📜 Removed 'xhost local:root' from .bashrc."
 	else
 		write_error "🚫 Error: SUDO_USER not set or .bashrc not found."
@@ -12910,11 +12926,8 @@ oem::register_all_tools() {
 		write_error "Cannot determine home directory for user ${_target_user}"
 		return 1
 	fi
-	_bashrc="${_home_dir}/.bashrc"
-	[[ -f "${_bashrc}" ]] || touch "${_bashrc}"
-
 	sed -i s/'# session  optional       pam_xauth.so'/'session  optional       pam_xauth.so'/g /etc/pam.d/sudo
-	if ! grep "xhost local:root" "${_bashrc}"; then echo 'xhost local:root >/dev/null' >>"${_bashrc}"; fi
+	system::configure_local_xhost "$_target_user" || write_warning "Could not configure local X11 access for $_target_user."
 
 	if [[ -z "${_MODS_DIR}" || ! -d "${_MODS_DIR}" ]]; then
 		write_error "Location variables not set or modules dir missing!"
