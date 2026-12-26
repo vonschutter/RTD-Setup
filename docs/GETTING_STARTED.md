@@ -49,3 +49,8 @@ Check the component IDs and registrations in `/opt/rtd/.rtd-install.json`. Read 
 ## Platform and image builders
 
 Run the same file with CMD on Windows. The installer downloads the graphical splash from Desktop, which resolves the PowerShell worker and banner from Core. The macOS Bash path uses Desktop's native setup and wallpapers; it is separate from the Linux macOS KVM tool. Linux VM/ISO builds retain their own guest profiles regardless of the host. See [the release contract](https://github.com/vonschutter/RTD-Core-Admin-Tools/blob/main/docs/DEPLOYMENT.md) before publishing new releases or rebuilding media.
+
+
+## Publishing a coordinated release
+
+Publish both tools repositories on `main` and check that all pinned commits are fetchable from a clean guest. The current [Core builder](https://github.com/vonschutter/RTD-Core-Admin-Tools/blob/main/docs/DEPLOYMENT.md) and Virtualization Workstation expect the installer at the immutable Setup tag `rtd-split-v1.1`. Publish that tag before distributing new builders, verify the installer checksum in Workstation and switch Setup's default branch last. Do not direct clients to a release tag before the component repositories are accessible.
