@@ -14,312 +14,191 @@ GOTO :CMDSCRIPT
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 #:: Author(s):	SLS, KLS, NB.  Buffalo Center, IA & Avarua, Cook Islands
-Version="1.08.2024-06-01"
-#::
-#::
-#:: Purpose: 	The purpose of the script is to decide what scripts to download based
-#::          	on the host OS found; works with both Windows, MAC and Linux systems.
-#::		The focus of this script is to be compatible enough that it could be run on any
-#::		system and compete it's job. In this case it is simply to identify the OS
-#::		and get the appropriate script files to run on the system in question;
-#::		In its original configuration this bootstrap script was used to install and
-#::		configure software appropriate for the system in question. It accomplishes this
-#::		by using the idiosyncrasies of the default scripting languages found in
-#::		the most popular operating systems around *NIX (MAC, Linux, BSD etc.) and
-#::		CMD (Windows NT, 2000, 2003, XP, Vista, 8, and 10).
-#::
-#:: NOTE:	To redirect this script to your own repository, simply rename the first 3 letters
-#::		to match the name of your repository ("TLA"-Setup), and set the _GIT_PROFILE variable
-#::		to the repo user or org to override the default (git username)...
-#::
-#:: Background: This system configuration and installation script was originally developed
-#:: 		for RuntimeData, a small OEM in Buffalo Center, IA. The purpose of the script
-#:: 		was to install and/or configure Ubuntu, Zorin, or Microsoft OS PC's. This OEM and store no longer
-#:: 		exists as its owner has passed away. This script is shared in the hopes that
-#:: 		someone will find it useful.
-#::
-#::
-#::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
-#::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
-#
-#	NOTE:	This terminal program is written and documented to a very high degree. The reason for doing this is that
-#		these scripts are seldom changed and when they are, it is useful to be able to understand why and how
-#		things were built. Obviously, this becomes a useful learning tool as well; for all people that want to
-#		learn how to write admin scripts. It is a good and necessary practice to document extensively and follow
-#		patterns when building your own apps and config scripts. Failing to do so will result in a costly mess
-#		for any organization after some years and people turnover.
-#
-#		As a general rule, we prefer using functions extensively because this makes it easier to manage the script
-#		and facilitates several users working on the same scripts over time.
-#
-#
-#	RTD admin scrips are placed in /opt/rtd/scripts. Optionally scripts may use the common
-#	functions in _rtd_functions and _rtd_recipes.
-#	  _rtd_functions -- contain useful admin functions for scripts, such as "how to install software" on different systems.
-#	  _rtd_recipes  -- contain software installation and configuration "recipes".
-#	Scripts may also be stand-alone if there is a reason for this.
-#
-#	Taxonomy of this script: we prioritize the use of functions over monolithic script writing, and proper indentation
-#	to make the script more readable. Each function shall also be documented to the point of the obvious.
-#	Suggested function structure per google guidelines:
-#
-#	function_name () {
-#		# Documentation and comments...
-#		...code...
-#	}
-#
-#	We also like to log all activity, and to echo status output to the screen in a friendly way. To accomplish this,
-#	the table below may be used as appropriate:
-#
-#
-#				OUTPUT REDIRECTION TABLE
-#
-#		  || visible in terminal ||   visible in file   || existing
-#	  Syntax  ||  StdOut  |  StdErr  ||  StdOut  |  StdErr  ||   file
-#	==========++==========+==========++==========+==========++===========
-#	    >     ||    no    |   yes    ||   yes    |    no    || overwrite
-#	    >>    ||    no    |   yes    ||   yes    |    no    ||  append
-#	          ||          |          ||          |          ||
-#	   2>     ||   yes    |    no    ||    no    |   yes    || overwrite
-#	   2>>    ||   yes    |    no    ||    no    |   yes    ||  append
-#	          ||          |          ||          |          ||
-#	   &>     ||    no    |    no    ||   yes    |   yes    || overwrite
-#	   &>>    ||    no    |    no    ||   yes    |   yes    ||  append
-#	          ||          |          ||          |          ||
-#	 | tee    ||   yes    |   yes    ||   yes    |    no    || overwrite
-#	 | tee -a ||   yes    |   yes    ||   yes    |    no    ||  append
-#	          ||          |          ||          |          ||
-#	 n.e. (*) ||   yes    |   yes    ||    no    |   yes    || overwrite
-#	 n.e. (*) ||   yes    |   yes    ||    no    |   yes    ||  append
-#	          ||          |          ||          |          ||
-#	|& tee    ||   yes    |   yes    ||   yes    |   yes    || overwrite
-#	|& tee -a ||   yes    |   yes    ||   yes    |   yes    ||  append
-#
-#	The best solution is to redirect at the "wrapper" layer; a.k.a. the script that loads these functions
-#	and executes them. Simply use the "source" statement to pull in the "_rtd_library" and it will do the rest:
-#	you can now simply name each function herein that you wish to have installed on a wide range of distributions.
-#
-#	Our scripts are also structured in to three major sections: "settings", "functions", and "execute".
-#	Settings, contain configurable options for the script. Functions, contain all functions. Execute,
-#	contains all the actual logic and control of the script.
-#
-#	Convention: All exported (global) variables are UPPER case, all temp,local or otherwise are lower case.
-#		    Also, all exported variables begin with "_" to avoid any conflict with system or shell variables.
+# RTD release. The Setup checkout is intentionally only this installer and documentation.
+# Linux: Bash 4.4+. Keep the Darwin bootstrap compatible with Bash 3.
+core_rev=45a78b52b5343999c048d061d7a6e8dd6432a9dd
+desktop_rev=42e8ab651a35355b37205d78203a027a15d9e0f7
+themes_rev=4652e8812447aa6e810df5e4f412f9899f9e0842
+owner=${_GIT_PROFILE:-vonschutter}
 
-#::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
-#::::::::::::::                                          ::::::::::::::::::::::
-#::::::::::::::          Script Settings                 ::::::::::::::::::::::
-#::::::::::::::                                          ::::::::::::::::::::::
-#::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
-# Variables that govern the behavior or the script and location of files are
-# set here. There should be no reason to change any of this absent strong preferences.
-YELLOW="$(tput setaf 3 2>/dev/null || printf '')"
-NO_COLOR="$(tput sgr0 2>/dev/null || printf '')"
-_SCRIPTNAME="$(basename "$0")"
-_TLA="${_SCRIPTNAME:0:3}"
-_TLA_UPPER="$(printf '%s' "${_TLA}" | tr '[:lower:]' '[:upper:]')"
-_TLA_LOWER="$(printf '%s' "${_TLA}" | tr '[:upper:]' '[:lower:]')"
-_GIT_PROFILE="${_GIT_PROFILE:-vonschutter}"
+usage() {
+    cat <<'HELP'
+Usage: bash rtd-me.sh.cmd [--profile auto|headless|desktop|vdi] [--noninteractive]
+       [--handoff tools-only|oem|template] [--update|--repair|--rollback] [--plan]
+       [--source-dir DIRECTORY] [--root DIRECTORY]
+Auto preserves a recorded profile or detects installed desktop sessions.
+--root builds an isolated filesystem tree without package or OEM changes.
+--source-dir uses local RTD-* Git repositories instead of GitHub.
+HELP
+}
 
-# Shared repository and log settings.
-_RTD_SETUP_GIT_URL="https://github.com/${_GIT_PROFILE}/${_TLA_UPPER}-Setup.git"
-_RTD_SETUP_RAW_URL="https://raw.githubusercontent.com/${_GIT_PROFILE}/${_TLA_UPPER}-Setup/main"
-_BOOTSTRAP_GUI_URL="${_RTD_SETUP_RAW_URL}/core/rtd-bootstrap-progress-gtk.py"
-_BOOTSTRAP_GUI_BANNER_URL="${_RTD_SETUP_RAW_URL}/core/Media_files/rtd-bootstrap-gui-banner.png"
-_LOG_DIR="/var/log/${_TLA_LOWER}"
-_LOGFILE="${_LOG_DIR}/${_SCRIPTNAME}-$(date +%Y-%m-%d)-oem.log"
+checkout() {
+    local component=$1 repo=$2 pin=$3 url directory
+    directory=$stage/$component
+    url="https://github.com/$owner/$repo.git"
+    if [[ -n $sources ]]; then url="$sources/$repo"; fi
+    printf 'Fetching %s (%s)\n' "$repo" "$pin"
+    git clone --quiet --depth 1 --no-local --no-checkout -- "$url" "$directory"
+    if ! git -C "$directory" cat-file -e "$pin^{commit}" 2>/dev/null; then
+        git -C "$directory" fetch --quiet --depth 1 origin "$pin"
+    fi
+    git -C "$directory" checkout --quiet --detach "$pin"
+    [[ $(git -C "$directory" rev-parse HEAD) == "$pin" ]] || { echo "Revision mismatch: $repo" >&2; return 1; }
+}
 
-# Shared config paths. Linux, macOS, BSD, and similar systems use /opt.
-_CONFIG_DIR="/opt/${_TLA_LOWER}"
-_CONFIG_TMP_DIR="${_CONFIG_DIR}.tmp"
-_CONFIG_CORE_DIR="${_CONFIG_DIR}/core"
-_CONFIG_LOG_LINK="${_CONFIG_DIR}/log"
+dependencies() {
+    local pkg missing=()
+    for pkg in git python3 curl; do
+        command -v "$pkg" >/dev/null || missing+=("$pkg")
+    done
+    [[ -s /etc/ssl/certs/ca-certificates.crt || -s /etc/pki/tls/certs/ca-bundle.crt || -s /etc/ssl/ca-bundle.pem ]] || missing+=(ca-certificates)
+    if [[ $handoff != tools-only ]]; then
+        command -v sudo >/dev/null || missing+=(sudo)
+    fi
+    if [[ $profile != headless && $handoff != tools-only ]]; then
+        command -v xterm >/dev/null || missing+=(xterm)
+    fi
+    if (( ! noninteractive )) && [[ $profile == headless ]]; then
+        command -v dialog >/dev/null || missing+=(dialog)
+    fi
+    (( ${#missing[@]} )) || return 0
+    export DEBIAN_FRONTEND=noninteractive
+    if command -v apt-get >/dev/null; then
+        apt-get update
+        apt-get install -y --no-install-recommends "${missing[@]}"
+    elif command -v dnf >/dev/null; then dnf install -y "${missing[@]}"
+    elif command -v yum >/dev/null; then yum install -y "${missing[@]}"
+    elif command -v zypper >/dev/null; then zypper --non-interactive install -y "${missing[@]}"
+    else echo "Install the following prerequisites: ${missing[*]}" >&2; return 1
+    fi
+}
 
-# stage-two script names.
-_LINUX_SCRIPT="rtd-oem-linux-config.sh"
-_MAC_SCRIPT="rtd-oem-macos-config.sh"
+linux_install() {
+    local root="" sources="" profile=auto handoff=tools-only mode=install noninteractive=0 plan=0
+    local script live state arg
+    local -a original=("$@") flags=()
+    script=$(readlink -f -- "$0")
+    while (( $# )); do
+        arg=$1; shift
+        case $arg in
+            --profile) profile=${1:?missing profile}; shift ;;
+            --root) root=$(realpath -m -- "${1:?missing target}"); shift
+                [[ $root != / ]] || { echo 'Do not use --root for a live installation.' >&2; return 2; } ;;
+            --source-dir) sources=$(realpath -e -- "${1:?missing directory}"); shift ;;
+            --noninteractive) noninteractive=1 ;;
+            --handoff) handoff=${1:?missing handoff}; shift; noninteractive=1 ;;
+            --update|--repair|--rollback)
+                [[ $mode == install ]] || { usage; return 2; }
+                mode=${arg#--}; noninteractive=1 ;;
+            --plan) plan=1 ;;
+            *) usage >&2; return 2 ;;
+        esac
+    done
+    live=$root/opt/rtd
+    state=$root/var/lib/rtd
+    if [[ $profile == auto ]]; then
+        if [[ -s $live/.rtd-profile ]]; then
+            profile=$(<"$live/.rtd-profile")
+        elif compgen -G "$root/usr/share/wayland-sessions/*.desktop" >/dev/null ||
+             compgen -G "$root/usr/share/xsessions/*.desktop" >/dev/null; then
+            profile=desktop
+        else profile=headless
+        fi
+    fi
+    case $profile in headless|desktop|vdi) ;; *) usage >&2; return 2 ;; esac
+    case $handoff in tools-only|oem|template) ;; *) usage >&2; return 2 ;; esac
+    if [[ $handoff != tools-only && ( $mode != install || -n $root ) ]]; then usage >&2; return 2; fi
+    if [[ $profile == headless && $handoff == template ]]; then echo "Use the OEM server handoff for headless builds" >&2; return 2; fi
+    if [[ -n $root ]]; then noninteractive=1; fi
+    printf 'RTD %s: %s (%s, %s)\n' "$mode" "$live" "$profile" "$handoff"
+    if (( plan )); then
+        if [[ $mode != rollback ]]; then
+            echo "RTD-Core-Admin-Tools $core_rev"
+            if [[ $profile != headless ]]; then
+                echo "RTD-Desktop-Admin-Tools $desktop_rev"
+                echo "RTD-Themes $themes_rev"
+            fi
+        fi
+        return 0
+    fi
+    if [[ -z $root && $EUID != 0 ]]; then
+        exec sudo --preserve-env=DISPLAY,WAYLAND_DISPLAY,XAUTHORITY,XDG_RUNTIME_DIR,DBUS_SESSION_BUS_ADDRESS,RTD_BOOTSTRAP_NO_GUI,_GIT_PROFILE -H bash "$script" "${original[@]}"
+    fi
+    if [[ -z $root && -z ${HOME:-} ]]; then export HOME=/root; fi
+    if (( noninteractive )); then export RTD_NONINTERACTIVE=1 DEBIAN_FRONTEND=noninteractive; fi
+    export GIT_TERMINAL_PROMPT=0
+    mkdir -p "$root/var/log/rtd" "$root/opt"
+    if [[ -z $root ]]; then
+        exec > >(tee -a /var/log/rtd/setup.log) 2>&1
+    fi
+    if [[ $mode == rollback ]]; then
+        local engine=$live/core/rtd_install.py
+        [[ -f $engine ]] || engine=$root/opt/.rtd-pending/tree/core/rtd_install.py
+        python3 -I "$engine" --root "${root:-/}" --rollback
+        return
+    fi
+    printf 'RTD_STEP:admin:done\n'
+    if [[ -z $root ]]; then dependencies; fi
+    printf 'RTD_STEP:deps:done\n'
+    stage=$(mktemp -d "$root/opt/.rtd-fetch.XXXXXXXX")
+    trap 'rm -rf -- "$stage"' EXIT
+    checkout core RTD-Core-Admin-Tools "$core_rev"
+    if [[ $profile != headless ]]; then
+        checkout desktop RTD-Desktop-Admin-Tools "$desktop_rev"
+        checkout themes RTD-Themes "$themes_rev"
+    fi
+    printf 'RTD_STEP:clone:done\n'
+    cp -- "$script" "$stage/rtd-me.sh.cmd"
+    if [[ $mode == repair ]]; then flags+=(--repair); fi
+    local -a install=(python3 -I "$stage/core/core/rtd_install.py" --root "${root:-/}" --profile "$profile"
+        --stage "$stage" --installer "$stage/rtd-me.sh.cmd" "${flags[@]}")
+    if [[ $profile != headless && $noninteractive == 0 && ${RTD_BOOTSTRAP_NO_GUI:-0} != 1 &&
+          -n ${DISPLAY:-}${WAYLAND_DISPLAY:-} ]] && python3 -c 'from gi.repository import Gtk' 2>/dev/null; then
+        export RTD_BOOTSTRAP_BANNER_URL="file://$stage/core/core/Media_files/rtd-bootstrap-gui-banner.png"
+        export RTD_BOOTSTRAP_GUI_STARTED_FILE="$stage/gui-started"
+        printf '%s\n' '#!/bin/bash' > "$stage/activate"
+        printf 'exec %q ' "${install[0]}" >> "$stage/activate"
+        printf '%q ' "${install[@]:1}" >> "$stage/activate"
+        if ! python3 "$stage/desktop/core/rtd-bootstrap-progress-gtk.py" "$stage/activate"; then
+            [[ ! -e $stage/gui-started ]] || return 1
+            "${install[@]}"
+        fi
+    else
+        "${install[@]}"
+    fi
+    printf 'RTD_STEP:stage2:start\n'
+    if [[ -z $root ]]; then
+        rm -f -- "$state/components-ready"
+        if [[ $handoff != tools-only ]]; then
+            bash "$live/core/rtd-oem-enable-config.sh" "$profile" "$handoff"
+        elif (( ! noninteractive )) && [[ -t 0 ]]; then
+            RTD_PROFILE=$profile bash "$live/core/rtd-oem-linux-config.sh"
+        fi
+        mkdir -p "$state"
+        printf '%s\n' "$profile" > "$state/components-ready"
+    fi
+    printf 'RTD_STEP:complete:done\n'
+}
 
-# Shared privilege helper. macOS keeps the bootstrap running as the logged-in
-# user and uses sudo only for install/update operations. Linux re-enters this
-# script once as root so SUDO_USER is available to the stage-two scripts.
-_SUDO=()
-if [ "$UID" -ne 0 ]; then
-	printf "%b\n" "${YELLOW}This script needs administrative access for bootstrap operations.${NO_COLOR}"
-	_SUDO=(sudo)
-	"${_SUDO[@]}" -v || exit 1
+if [[ ${1:-} == --help || ${1:-} == -h ]]; then usage; exit 0; fi
+if [[ $OSTYPE == darwin* ]]; then
+    set -e
+    base="https://raw.githubusercontent.com/$owner/RTD-Desktop-Admin-Tools/$desktop_rev"
+    worker=$(mktemp)
+    trap 'rm -f -- "$worker"' EXIT
+    curl -fsSL "$base/core/rtd-oem-macos-config.sh" -o "$worker"
+    RTD_MACOS_SETUP_RAW_URL="$base" bash "$worker" "$@"
+    exit $?
 fi
-
-"${_SUDO[@]}" mkdir -p "${_LOG_DIR}" 2>/dev/null || true
-
-fetch_to_stdout() {
-	local url="$1"
-
-	if command -v curl >/dev/null 2>&1; then
-		curl -fsSL "$url"
-	elif command -v wget >/dev/null 2>&1; then
-		wget -qO- "$url"
-	else
-		return 1
-	fi
-}
-
-ensure_linux_bootstrap_packages() {
-	local packages=()
-
-	if command -v apt-get >/dev/null 2>&1; then
-		packages=(git zip curl wget python3 python3-gi gir1.2-gtk-3.0)
-		apt-get install -y "${packages[@]}"
-	elif command -v dnf >/dev/null 2>&1; then
-		packages=(git zip curl wget python3 python3-gobject gtk3)
-		dnf install -y "${packages[@]}"
-	elif command -v yum >/dev/null 2>&1; then
-		packages=(git zip curl wget python3 python3-gobject gtk3)
-		yum install -y "${packages[@]}"
-	elif command -v zypper >/dev/null 2>&1; then
-		packages=(git zip curl wget python3 python3-gobject-Gdk typelib-1_0-Gtk-3_0)
-		zypper --non-interactive install -y "${packages[@]}"
-	else
-		printf "No supported package manager found for bootstrap dependencies.\n" >&2
-		return 1
-	fi
-	printf "RTD_STEP:deps:done\n"
-}
-
-gtk_bootstrap_ready() {
-	[[ -n "${DISPLAY:-}" || -n "${WAYLAND_DISPLAY:-}" ]] || return 1
-	command -v python3 >/dev/null 2>&1 || return 1
-	python3 -c 'import gi; gi.require_version("Gtk", "3.0"); gi.require_version("Gdk", "3.0"); gi.require_version("GdkPixbuf", "2.0"); from gi.repository import Gdk, GdkPixbuf, Gtk, Pango' >/dev/null 2>&1
-}
-
-try_bootstrap_gui() {
-	local marker rc
-
-	[[ "${RTD_BOOTSTRAP_NO_GUI:-0}" != "1" ]] || return 90
-	[[ "$OSTYPE" == *"linux"* ]] || return 90
-	[[ -r "$0" ]] || return 90
-	gtk_bootstrap_ready || return 90
-
-	marker="$(mktemp "/tmp/${_TLA_LOWER}-bootstrap-gui.XXXXXX" 2>/dev/null || printf "/tmp/%s-bootstrap-gui.%s" "${_TLA_LOWER}" "$$")"
-	rm -f "$marker"
-	fetch_to_stdout "${_BOOTSTRAP_GUI_URL}" |
-		RTD_BOOTSTRAP_BANNER_URL="${_BOOTSTRAP_GUI_BANNER_URL}" \
-		RTD_BOOTSTRAP_GUI_STARTED_FILE="$marker" \
-		python3 - "$0" "$@"
-	rc=$?
-	if [[ -f "$marker" ]]; then
-		rm -f "$marker"
-		return "$rc"
-	fi
-	rm -f "$marker"
-	return 90
-}
-
-
-
-
-#::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
-#::::::::::::::                                          ::::::::::::::::::::::
-#::::::::::::::          Execute tasks                   ::::::::::::::::::::::
-#::::::::::::::                                          ::::::::::::::::::::::
-#::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
-
-#:: Given that Bash or other Shell environment has been detected and the POSIX chell portion of this script is executed,
-#:: the second stage script must be downloaded from an online location. Depending on the distribution of OS
-#:: there are different methods available to get and run remote files.
-#::
-#:: Table of evaluating family of OS and executing the appropriate action fiven the OS found.
-#:: In this case it is easier to manage a straight table than a for loop or array:
-
-
-if [[ "$OSTYPE" == *"linux"* ]]; then
-	if [ "$UID" -ne 0 ]; then
-		exec "${_SUDO[@]}" -E bash "$0" "$@"
-	fi
-	ensure_linux_bootstrap_packages || printf "Continuing with existing terminal bootstrap path.\n"
-	if [[ "${RTD_BOOTSTRAP_NO_GUI:-0}" != "1" ]]; then
-		try_bootstrap_gui "$@"
-		_gui_rc=$?
-		if [[ "$_gui_rc" -ne 90 ]]; then
-			exit "$_gui_rc"
-		fi
-	fi
-	{
-	printf "RTD_STEP:admin:done\n"
-	printf "🌎 Linux OS Found: Attempting to get instructions for Linux: \n executing $0"
-	printf "📦 Verifying that the required software to continue is available and installing if not there..."
-	ensure_linux_bootstrap_packages
-	
-	rm -rf "${_CONFIG_TMP_DIR}"
-	if git clone --depth=1 "${_RTD_SETUP_GIT_URL}" "${_CONFIG_TMP_DIR}" ; then
-		printf "✅ Instructions successfully retrieved..."
-		printf "RTD_STEP:clone:done\n"
-		if [[ -d "${_CONFIG_DIR}"  ]] ; then
-			_BackupFolderName="${_CONFIG_DIR}.$(date +%Y-%m-%d-%H-%M-%S-%s).bakup"
-			mv "${_CONFIG_DIR}" "${_BackupFolderName}"
-			zip -m -r -5 "${_BackupFolderName}.zip" "${_BackupFolderName}"
-			rm -rf "${_BackupFolderName}"
-			printf "RTD_STEP:backup:done\n"
-		fi
-		mv "${_CONFIG_TMP_DIR}" "${_CONFIG_DIR}" ; rm -rf "${_CONFIG_DIR}/.git"
-			printf "RTD_STEP:install:done\n"
-			if (( BASH_VERSINFO[0] < 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] < 4) )); then
-				echo "ERROR: RTD _rtd_library requires Bash 4.4 or newer. Current shell: Bash ${BASH_VERSION}." >&2
-				exit 1
-			fi
-		source "${_CONFIG_CORE_DIR}/_rtd_library"
-		oem::register_all_tools
-		printf "RTD_STEP:register:done\n"
-		ln -s -f "${_LOG_DIR}" -T "${_CONFIG_LOG_LINK}"
-		printf "RTD_STEP:stage2:start\n"
-		bash "${_CONFIG_CORE_DIR}/${_LINUX_SCRIPT}" "$@"
-		printf "RTD_STEP:complete:done\n"
-	else
-		printf "💥 Failed to retrieve instructions correctly! "
-		exit 1
-	fi
-	} 2>&1 | tee -a "${_LOGFILE}"
-	exit $?
-elif [[ "$OSTYPE" == "darwin"* ]]; then
-	echo "Mac OSX is currently not fully supported by ${_SCRIPTNAME} version ${Version}... however, I will attempt to get the appropriate script for this system and run it..."
-	read -n 1 -s -r -p "Press any key to continue... or CTRL+C to exit"
-	
-	if ! "${_SUDO[@]}" mkdir -p "${_CONFIG_CORE_DIR}" ; then
-		echo "Failed to create ${_CONFIG_CORE_DIR}."
-		exit 1
-	fi
-	
-	"${_SUDO[@]}" rm -f "${_CONFIG_CORE_DIR}/${_MAC_SCRIPT}"
-	
-	if ! "${_SUDO[@]}" curl -fsSL "${_RTD_SETUP_RAW_URL}/core/${_MAC_SCRIPT}" -o "${_CONFIG_CORE_DIR}/${_MAC_SCRIPT}" ; then
-		echo "Failed to download ${_RTD_SETUP_RAW_URL}/core/${_MAC_SCRIPT}"
-		exit 1
-	fi
-
-	if ! head -n 1 "${_CONFIG_CORE_DIR}/${_MAC_SCRIPT}" | grep -Eq '^#!.*(ba)?sh' ; then
-		echo "Downloaded macOS configuration script does not look executable. Aborting."
-		exit 1
-	fi
-
-	"${_SUDO[@]}" chmod 0755 "${_CONFIG_CORE_DIR}/${_MAC_SCRIPT}" || { echo "Failed to make ${_CONFIG_CORE_DIR}/${_MAC_SCRIPT} executable."; exit 1; }
-	RTD_MACOS_SETUP_RAW_URL="${_RTD_SETUP_RAW_URL}" bash "${_CONFIG_CORE_DIR}/${_MAC_SCRIPT}" "$@"
-	exit $?
-elif [[ "$OSTYPE" == "cygwin" ]]; then
-        echo "CYGWIN is currently unsupported..."
-elif [[ "$OSTYPE" == "msys" ]]; then
-        echo "Lightweight shell is currently unsupported... "
-elif [[ "$OSTYPE" == "freebsd"* ]]; then
-        echo "Free BSD is currently unsupported... "
-else
-	echo "This system is Unknown to this script"
+if [[ $OSTYPE != linux* || ${BASH_VERSINFO[0]} -lt 4 || ( ${BASH_VERSINFO[0]} == 4 && ${BASH_VERSINFO[1]} -lt 4 ) ]]; then
+    echo "RTD Linux requires Bash 4.4 or newer." >&2
+    exit 1
 fi
+set -eo pipefail
+linux_install "$@"
 exit $?
 
-
-# -----------------------------------------------------------------------------------------------------------------------
-# Anything after this exit statement below will be dangerous and meaningless
-# command syntax to POSIX based systems...
-# Make sure to exit no matter what...
-# -----------------------------------------------------------------------------------------------------------------------
+: <<'RTD_BATCH_SECTION'
 :CMDSCRIPT
 @title			-	RTD System System Management Bootstrap Script      -
 ::
@@ -400,7 +279,7 @@ exit $?
 	set LOG_DIR=C:\%_TLA%\log
 	set CACHE_DIR=C:\%_TLA%\cache
 	set CORE_DIR=C:\%_TLA%\core
-	set _STAGE2LOC=https://raw.githubusercontent.com/vonschutter/RTD-Setup/main/core/
+	set _STAGE2LOC=https://raw.githubusercontent.com/vonschutter/RTD-Desktop-Admin-Tools/42e8ab651a35355b37205d78203a027a15d9e0f7/core/
 	set _STAGE2FILE=rtd-oem-windows-setup-splash.ps1
 	md %TEMP%
 	md %LOG_DIR%
@@ -530,3 +409,4 @@ endlocal
 goto end
 
 :end
+RTD_BATCH_SECTION

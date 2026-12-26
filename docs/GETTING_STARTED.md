@@ -1,67 +1,51 @@
-# Install RTD Power Tools and check your first session
+# Installation and recovery
 
-[Project home](../README.md) · [Task guide](USE_CASES.md) · [Command reference](TOOLS.md) · [Troubleshooting](TROUBLESHOOTING.md)
-
-RTD-Setup installs a collection of commands, not a single control panel. For a first visit, install on a spare Linux machine or a disposable VM, check that the commands are registered and open **System information**. You can stop there without selecting any optional bundles.
+[Installer overview](../README.md) · [Installer source](../rtd-me.sh.cmd)
 
 ## Before you start
 
-1. Decide **which machine to change**. Run `hostname`, `whoami` and `cat /etc/os-release` there. In an SSH window this is the remote computer. Run the bootstrap as your normal administrative user; it requests elevation itself.
-2. Check Bash with `bash --version` (4.4 or newer for the Linux library). Check free space with `df -h /opt /var "$HOME"`. Make sure the configured package repositories and GitHub are reachable. On a company network check proxy and certificate policy first.
-3. Save your work. Copy important data and any local changes to `/opt/rtd` somewhere independent. A bootstrap run can replace an existing installation. If RTD is already installed and you just need updates, use [Update RTD itself](MAINTENANCE.md#update-rtd-itself) instead.
-4. For a graphical workstation, open a terminal **inside the intended user's desktop**. For an SSH-only server use a terminal with a TTY. A desktop app cannot display on a text-only console just because the shell has administrator rights.
+Use Bash 4.4 or newer on Linux. Check the target with `hostname` and `cat /etc/os-release`. Allow free space for staged repositories, the assembled files and the existing installation. The live installer requests sudo, installs missing prerequisites via APT, DNF, YUM or Zypper, and uses Git and Python 3.8+ to verify and register the checkout. Check connectivity to your distribution repositories and GitHub. Start from a saved copy; do not pipe an unreviewed download into a root shell.
 
 ## Install on Linux
 
-1. Create a fresh working directory and download the installer. Keep its original name: the bootstrap uses the first three characters to determine the product name and installation paths.
+Run `bash rtd-me.sh.cmd --plan` to see the profile and exact component revisions without changing files. Run without `--plan` to install. A graphical session with GTK 3 bindings can show progress. Set `RTD_BOOTSTRAP_NO_GUI=1` to skip that window. This setting does not change the selected components.
 
-   ```bash
-   mkdir -p "$HOME/Downloads/RTD-Setup"
-   cd "$HOME/Downloads/RTD-Setup"
-   curl -fL https://raw.githubusercontent.com/vonschutter/RTD-Setup/main/rtd-me.sh.cmd -o rtd-me.sh.cmd
-   ```
+![Graphical setup progress](images/bootstrap.png)
 
-   With wget instead of curl: `wget -O rtd-me.sh.cmd https://raw.githubusercontent.com/vonschutter/RTD-Setup/main/rtd-me.sh.cmd`. Stop if the download fails.
-
-2. Review the file with `less rtd-me.sh.cmd`. It downloads the current repository and can install software and change system configuration. Running it from a Git checkout still uses the bootstrap's download path. Only continue if you trust the source.
-3. Run **one** of these commands. The first uses the graphical progress window when available. Choose the second to keep bootstrap progress in the terminal. It does not make later configuration unattended.
-
-   ```bash
-   bash ./rtd-me.sh.cmd
-   # Alternative for a text session:
-   # RTD_BOOTSTRAP_NO_GUI=1 bash ./rtd-me.sh.cmd
-   ```
-
-4. Respond to the local administrator prompt. Follow the package, download and registration stages. An existing installation can be archived beside the old directory as a timestamped `.bakup.zip`. A first installation has nothing to back up.
-5. Keep the original terminal open. The next stage can open a separate window. On a graphical machine review **Bundle Manager**; on a server review the terminal setup choices. Review defaults before accepting. Skip roles you do not want and do not select a reboot until you are ready.
-
-![RTD System Setup with the repository installed and registration in progress](images/bootstrap.png)
-
-*The installation and backup screenshots in this guide use the actual windows with sample data. In this example registration is still pending. A downloaded repository is not a finished installation.*
+| Option | Effect |
+| --- | --- |
+| `--profile auto` | Preserve the saved profile or detect an installed desktop. The terminal environment alone does not determine the profile. |
+| `--profile headless` | Core only, no graphical session or desktop packages needed for installation. |
+| `--profile desktop` or `--profile vdi` | Include both tool repositories and Themes. Use an explicit profile in guests and chroots. |
+| `--noninteractive` | Skip interactive setup, suitable for provisioning and SSH. |
+| `--handoff tools-only` | Noninteractive tools only. Use this when an external builder owns guest verification and shutdown. |
+| `--handoff oem` | Set up login greetings; on desktops also schedule OEM setup. |
+| `--handoff template` | Desktop or VDI only. Schedule supported template finalization; unsupported cases use manual OEM setup. |
+| `--update` | Apply this installer's pinned release without replaying first-login workflows. |
+| `--repair` | Replace modified managed files after you have saved your changes. |
+| `--rollback` | Restore the previous installation and registrations without fetching new repositories. |
+| `--source-dir PATH` | Use local Git repositories named RTD-Core-Admin-Tools, RTD-Desktop-Admin-Tools and RTD-Themes at the pinned revisions. A headless install needs only Core. |
+| `--root PATH` | Test in a private filesystem root with its own opt, usr and var directories, no sudo, package installation or OEM actions. Not a relocatable boot image. |
 
 ## Confirm installation
 
-1. Open a new terminal or run `hash -r` in Bash. Check the commands and library:
+```bash
+cat /opt/rtd/.rtd-profile
+command -v rtd-self-update rtd-simple-support-tool
+test -r /opt/rtd/core/_rtd_library
+rtd-simple-support-tool --help
+```
 
-   ```bash
-   command -v rtd-self-update rtd-update-system rtd-simple-support-tool
-   test -r /opt/rtd/core/_rtd_library && echo "RTD library found"
-   ```
+Check the component IDs and registrations in `/opt/rtd/.rtd-install.json`. Read the installed handbook at `/opt/rtd/docs/USE_CASES.md`. Desktop users can look for RTD VM Tool and RTD User Backup in their application menu. GNOME-specific entries appear only in suitable sessions. Simple Support remains a terminal command. To change the installed profile, run the current installer with an explicit profile and `--update`.
 
-2. Expect paths for each command, usually under `/usr/local/bin` or `/bin`. Type `rtd-` and press **Tab** twice for completion. If a command is absent, [check registration and PATH](TROUBLESHOOTING.md#command-not-found).
-3. Run `rtd-simple-support-tool`. Choose **System → System information**. Check the hostname and distribution. Press **Esc** to return and **Q** to exit the curses menu. For the classic interface run `rtd-simple-support-tool --dialog`.
-4. Run `rtd-update-system --show` to see today's recorded updates. This is a report, not a request to upgrade the computer. No entries may simply mean nothing was updated today.
+## Recovery
 
-![Simple Support with System information selected](../modules/simple-support-tool.mod/Media_files/1-main_menu.png)
+- **Old in-place updater:** it may report missing registration code even though it copied the new installer. Run the two migration commands in the [overview](../README.md#upgrading-an-existing-installation). Confirm the profile and retain your previous backup.
+- **Old clean refresh:** the old files may be in a dated folder or ZIP under `/opt/backup`. Check this before proceeding. Save the original, install the new tools and restore only the settings, application data and other local files you need. Do not copy old executable trees over the split release.
+- **Failed download:** correct repository access, missing refs, disk space or DNS and rerun. The selected components must all stage before activation. Do not substitute arbitrary revisions.
+- **Failed activation:** rerun the installer to recover an interrupted file transaction. Review any reported local edits or command-name conflicts. An unrelated executable must not be overwritten. Use `rtd-self-update --rollback` or a saved installer with `--rollback` for a previous split update. The previous tree is retained at `/opt/.rtd-previous` until the next successful installation. Back up newer local data before rollback. Packages, accounts and OEM configuration are outside file rollback.
+- **Old ISO or template:** a fixed late command that clones the former monolith cannot discover the new source layout on its own. Regenerate media using a migrated builder. For installed guests, run the installer in the guest; do not modify an active template's backing disk.
 
-## Choose what to do next
+## Platform and image builders
 
-- **New desktop:** [Install a bundle, adjust GNOME, save and undo a look](DESKTOP.md).
-- **Remote machine:** [Check services, logs, users or a missing package](MAINTENANCE.md).
-- **Reinstall:** [Back up, test a restore and prepare a separate USB drive](BACKUP_AND_MEDIA.md).
-- **Lab:** [Build a VM template and deploy a copy](VIRTUAL_MACHINES.md).
-- **Other tools or platforms:** [File utilities, VPN, security, specialist apps, Windows and macOS](MORE_TOOLS.md).
-
-## Find help offline
-
-Open `/opt/rtd/docs/USE_CASES.md` in a Markdown viewer, or read it with `less /opt/rtd/docs/USE_CASES.md`. The images are local. Keep the adjacent `modules` directory if you copy the documentation. From a checkout use `docs/USE_CASES.md`. For implementation details, see the [core manual](../core/README.md).
+Run the same file with CMD on Windows. The installer downloads the graphical splash from Desktop, which resolves the PowerShell worker and banner from Core. The macOS Bash path uses Desktop's native setup and wallpapers; it is separate from the Linux macOS KVM tool. Linux VM/ISO builds retain their own guest profiles regardless of the host. See [the release contract](https://github.com/vonschutter/RTD-Core-Admin-Tools/blob/main/docs/DEPLOYMENT.md) before publishing new releases or rebuilding media.
