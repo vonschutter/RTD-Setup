@@ -18,7 +18,7 @@ GOTO :CMDSCRIPT
 # Linux: Bash 4.4+. Keep the Darwin bootstrap compatible with Bash 3.
 core_rev=6ef41ca9df5ef701f2b5175abc3e9ccd4fb911ee
 desktop_rev=8c15f50fdffb040b56c11a963e20fd80663122c1
-themes_rev=f22f5910fe53c0fb9c3868f10a05f61001fed0ce
+themes_rev=6871b01b1b109f9e3e555a7738de693a4407c637
 owner=${_GIT_PROFILE:-vonschutter}
 
 usage() {
