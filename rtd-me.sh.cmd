@@ -18,7 +18,7 @@ GOTO :CMDSCRIPT
 # Linux: Bash 4.4+. Keep the Darwin bootstrap compatible with Bash 3.
 core_rev=6ef41ca9df5ef701f2b5175abc3e9ccd4fb911ee
 desktop_rev=8c15f50fdffb040b56c11a963e20fd80663122c1
-themes_rev=bc568387db707674045db03bfae7b2f7efe2abca
+themes_rev=181eef1913ca0f45efba006d649c33c26bae89bf
 owner=${_GIT_PROFILE:-vonschutter}
 
 usage() {
@@ -176,6 +176,44 @@ checkout() {
     [[ $(git -C "$directory" rev-parse HEAD) == "$pin" ]] || { echo "Revision mismatch: $repo" >&2; return 1; }
 }
 
+# Check capabilities, not just package names. The pinned release accepts
+# bsdtar or GnomeAutoar; neither is implied by installing the desktop itself.
+theme_reader_ready() {
+    command -v bsdtar >/dev/null && bsdtar --version >/dev/null 2>&1 ||
+        python3 -I -c 'import gi; gi.require_version("GnomeAutoar", "0.1"); from gi.repository import GnomeAutoar' >/dev/null 2>&1
+}
+
+theme_gtk_ready() {
+    python3 -I -c 'import gi; gi.require_version("Gtk", "3.0"); from gi.repository import Gtk, GdkPixbuf' >/dev/null 2>&1
+}
+
+theme_dependencies() {
+    local package
+    local -a readers bindings
+    if command -v apt-get >/dev/null; then
+        readers=(libarchive-tools gir1.2-gnomeautoar-0.1)
+        bindings=(python3-gi gir1.2-gtk-3.0)
+    elif command -v zypper >/dev/null; then
+        readers=(bsdtar typelib-1_0-GnomeAutoar-0_1)
+        bindings=(python3-gobject-Gdk typelib-1_0-Gtk-3_0)
+    else
+        readers=(bsdtar gnome-autoar)
+        bindings=(python3-gobject gtk3)
+    fi
+    if ! theme_gtk_ready; then
+        install_packages "${bindings[@]}" || return 1
+        theme_gtk_ready || { echo "Check the system Python GTK 3 bindings: ${bindings[*]}" >&2; return 1; }
+    fi
+    theme_reader_ready && return 0
+    for package in "${readers[@]}"; do
+        printf 'Preparing the RTD Plus! archive reader: %s\n' "$package"
+        install_packages "$package" || continue
+        theme_reader_ready && return 0
+    done
+    printf 'Check enabled repositories for %s and retry RTD Setup.\n' "${readers[*]}" >&2
+    return 1
+}
+
 dependencies() {
     local pkg missing=()
     for pkg in git python3 curl; do
@@ -192,6 +230,7 @@ dependencies() {
         command -v dialog >/dev/null || missing+=(dialog)
     fi
     if (( ${#missing[@]} )); then install_packages "${missing[@]}"; fi
+    if [[ $profile != headless ]]; then theme_dependencies || return 1; fi
     if (( show_gui )) && ! command -v zenity >/dev/null; then
         install_packages zenity || printf 'Zenity unavailable; continuing in the terminal.\n' >&2
     fi
@@ -200,7 +239,10 @@ dependencies() {
 install_packages() {
     local -x DEBIAN_FRONTEND=noninteractive
     if command -v apt-get >/dev/null; then
-        apt-get update && apt-get install -y --no-install-recommends "$@"
+        # Debian netinst may still list the installation CD. Use the existing
+        # installer indexes first; refresh only when resolution actually fails.
+        apt-get install -y --no-remove --no-install-recommends "$@" ||
+            { apt-get update && apt-get install -y --no-remove --no-install-recommends "$@"; }
     elif command -v dnf >/dev/null; then dnf install -y "$@"
     elif command -v yum >/dev/null; then yum install -y "$@"
     elif command -v zypper >/dev/null; then zypper --non-interactive install -y "$@"

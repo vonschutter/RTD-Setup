@@ -8,6 +8,10 @@ RTD Setup installs a collection of tools for common Linux tasks. Once setup is c
 
 Use Bash 4.4 or newer on Linux. Check the target with `hostname` and `cat /etc/os-release`. Allow free space for staged repositories, the assembled files and the existing installation. The live installer requests sudo, installs missing prerequisites via APT, DNF, YUM or Zypper, and uses Git and Python 3.8+ to verify and register the checkout. Check connectivity to your distribution repositories and GitHub. Start from a saved copy; do not pipe an unreviewed download into a root shell.
 
+## Desktop theme prerequisites
+
+Desktop and VDI installs check the GTK 3 Python bindings and an archive reader supported by the pinned theme tools. If needed, Setup installs the distro packages, tries the GnomeAutoar alternative if bsdtar is unavailable, and checks again before registering the tools. Headless installs do not pull in these graphical dependencies. To repair an older tools-only install, run the current installer with `--repair` and the existing profile. Then retry **Apply selected parts** in Theme Manager.
+
 ## Install on Linux
 
 Run `bash rtd-me.sh.cmd --plan` to see the profile and exact component revisions without changing files. Run without `--plan` to install.
