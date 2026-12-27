@@ -16,7 +16,7 @@ GOTO :CMDSCRIPT
 #:: Author(s):	SLS, KLS, NB.  Buffalo Center, IA & Avarua, Cook Islands
 # RTD release. The Setup checkout is intentionally only this installer and documentation.
 # Linux: Bash 4.4+. Keep the Darwin bootstrap compatible with Bash 3.
-core_rev=6ef41ca9df5ef701f2b5175abc3e9ccd4fb911ee
+core_rev=17d56cabc915b1ab86a19b0b8188b7f04c55caf9
 desktop_rev=8c15f50fdffb040b56c11a963e20fd80663122c1
 themes_rev=4a89ccf75e7901e2fe225212148d1d9d19a7324b
 owner=${_GIT_PROFILE:-vonschutter}
