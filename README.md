@@ -9,7 +9,8 @@ Many everyday jobs take several Linux commands. RTD brings those steps together 
 - **Find out why a disk is nearly full.** Open Simple Support to check free space, then see which folders use the most room.
 - **Move to a new computer.** Use User Backup to save an encrypted copy of your files, browser profiles and desktop settings before reinstalling Linux.
 - **Keep software up to date.** Use the system updater to check for and install updates from several software sources in one place.
-- **Personalize your desktop.** Preview a look in Theme Manager and choose which parts to apply. For example, change the wallpaper and icons but keep your current application style.
+- **Personalize your desktop.** Open Theme Studio to change the layout with **OS Look**, or choose a **Plus!** wallpaper and matching colors without moving your dock or panel.
+- **Customize your terminal.** In [Theme Studio’s Terminal tab](docs/GETTING_STARTED.md#try-theme-studio), choose a palette, font and Bash or Zsh prompt. Try **Titus Rounded** or **Titus Sharp** to see Git status as you work.
 
 After installation, look for **RTD** in your applications menu. For a first look at the terminal tools, [check your disk space with Simple Support](docs/GETTING_STARTED.md#try-simple-support).
 
@@ -63,7 +64,7 @@ New self-updaters fetch Setup into a temporary directory, then run its installer
 
 - [Command reference](https://github.com/vonschutter/RTD-Core-Admin-Tools/blob/main/docs/TOOLS.md)
 - [Simple Support over SSH](https://github.com/vonschutter/RTD-Core-Admin-Tools/tree/main/modules/simple-support-tool.mod)
-- [Plus! Theme Manager and Theme Studio](https://github.com/vonschutter/RTD-Themes)
+- [Theme Studio guide](https://github.com/vonschutter/RTD-Themes/blob/master/modules/Theme-Studio/README.md) and [screenshot gallery](https://github.com/vonschutter/RTD-Themes/blob/master/GALLERY.md)
 - [Desktop guide](https://github.com/vonschutter/RTD-Desktop-Admin-Tools/blob/main/docs/DESKTOP.md)
 - [VM and template workflows](https://github.com/vonschutter/RTD-Core-Admin-Tools/blob/main/docs/VIRTUAL_MACHINES.md)
 - [Virtualization Workstation](https://github.com/vonschutter/RTD-Virtualization-Workstation) is a separate application. Its local macOS creation action uses the Core launcher.

@@ -10,7 +10,9 @@ Use Bash 4.4 or newer on Linux. Check the target with `hostname` and `cat /etc/o
 
 ## Desktop theme prerequisites
 
-Desktop and VDI installs check the GTK 3 Python bindings and an archive reader supported by the pinned theme tools. If needed, Setup installs the distro packages, tries the GnomeAutoar alternative if bsdtar is unavailable, and checks again before registering the tools. Headless installs do not pull in these graphical dependencies. To repair an older tools-only install, run the current installer with `--repair` and the existing profile. Then retry **Apply selected parts** in Theme Manager.
+Desktop and VDI installs check the GTK 3 Python bindings and an archive reader supported by the pinned theme tools. If needed, Setup installs the distro packages, tries the GnomeAutoar alternative if bsdtar is unavailable, and checks again before registering the tools. Headless installs do not pull in these graphical dependencies. To repair an older tools-only install, run the current installer with `--repair` and the existing profile.
+
+Theme Studio’s graphical interface uses GTK 4 and Libadwaita. Its launcher checks for missing requirements. Review any installation prompt, then continue with your selection.
 
 ## Install on Linux
 
@@ -46,7 +48,18 @@ test -r /opt/rtd/core/_rtd_library
 rtd-simple-support-tool --help
 ```
 
-Check the component IDs and registrations in `/opt/rtd/.rtd-install.json`. Read the installed handbook at `/opt/rtd/docs/USE_CASES.md`. Desktop users can find the graphical shortcuts together under **RTD** in the application menu or GNOME overview. After an SSH or unattended update, sign out and back in once if the folder is missing. GNOME-specific entries appear only in suitable sessions. Theme Manager, Theme Studio and the compatibility look switcher now come from RTD-Themes. Their command names are unchanged. Use **Plus! Themes** in Theme Manager to preview and apply local packs, or open Studio for online themes. Simple Support remains a terminal command. To change the installed profile, run the current installer with an explicit profile and `--update`.
+Check the component IDs and registrations in `/opt/rtd/.rtd-install.json`. Read the installed handbook at `/opt/rtd/docs/USE_CASES.md`. To change the installed profile, run the current installer with an explicit profile and `--update`.
+
+Desktop users can find the graphical shortcuts together under **RTD** in the application menu or GNOME overview. After an SSH or unattended update, sign out and back in once if the folder is missing. GNOME-specific entries appear only in suitable sessions.
+
+## Try Theme Studio
+
+On a **desktop or VDI** installation, open **RTD → RTD Theme Studio** or run `rtd-theme-studio` as your desktop user. The installer does not apply a theme for you.
+
+- For a different desktop layout, open **OS Look**. To keep the layout and change the wallpaper and colors, open **Plus!**.
+- For a segmented prompt, open **Terminal**, select your terminal and shell, then choose **Starship · Titus Rounded** or **Starship · Titus Sharp**. Click **Apply terminal theme** and open a new terminal window. **Undo terminal change** reverses the last terminal change independently of the desktop.
+
+If the prompts are missing, close Studio and run `rtd-self-update`. Check for both IDs with `rtd-theme-studio list terminal --search titus`, then reopen Studio. See [the prompts in Bash](https://github.com/vonschutter/RTD-Themes/blob/master/GALLERY.md#titus-prompts) or [troubleshoot fonts and shell settings](https://github.com/vonschutter/RTD-Themes/blob/master/modules/Theme-Studio/README.md#terminal-troubleshooting).
 
 ## Try Simple Support
 
