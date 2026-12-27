@@ -83,6 +83,18 @@ You can check how much storage space is left without changing or deleting any fi
 Run the same file with CMD on Windows. The installer downloads the graphical splash from Desktop, which resolves the PowerShell worker and banner from Core. The macOS Bash path uses Desktop's native setup and wallpapers; it is separate from the Linux macOS KVM tool. Linux VM/ISO builds retain their own guest profiles regardless of the host. See [the release contract](https://github.com/vonschutter/RTD-Core-Admin-Tools/blob/main/docs/DEPLOYMENT.md) before publishing new releases or rebuilding media.
 
 
+## Test local changes before publishing
+
+The [test-rtd helper](../tests/test-rtd) runs a desktop installation using your working copies of Core, Desktop Admin and Themes. Unlike `--source-dir` alone, it includes uncommitted edits and new, non-ignored files without changing the release pins. Review those files before deploying, especially to another machine.
+
+Keep all four checkouts under `~/GIT` with their original repository names. From `~/GIT/RTD-Setup`, try an isolated installation first:
+
+```bash
+./tests/test-rtd --local --root "$HOME/.cache/rtd-test-root"
+```
+
+Inspect the result in `~/.cache/rtd-test-root/opt/rtd`. To update the **live** installation in `/opt/rtd`, use `./tests/test-rtd --local` on this computer or `./tests/test-rtd --remote user@host` over SSH. The helper uses Git, rsync and ShellCheck; remote deployment also uses SSH, SCP and Ansible.
+
 ## Publishing a coordinated release
 
 Publish Core and Desktop on `main` and RTD-Themes on `master` and check that all pinned commits are fetchable from a clean guest. The current [Core builder](https://github.com/vonschutter/RTD-Core-Admin-Tools/blob/main/docs/DEPLOYMENT.md) and Virtualization Workstation expect the installer at the immutable Setup tag `rtd-split-v1.3`. Publish that tag before distributing new builders, verify the installer checksum in Workstation and switch Setup's default branch last. Do not direct clients to a release tag before the component repositories are accessible.
