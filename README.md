@@ -49,14 +49,9 @@ On a local desktop, Zenity shows a live checklist and progress bar. SSH and head
 
 ## Upgrading an existing installation
 
-Run `rtd-self-update`. **If an older updater downloaded only Setup**, run:
+Run `rtd-self-update`. It fetches Setup and the components for your profile from their current `main` branches. Quit and reopen running tools to load the new code. **If an older updater downloaded only Setup**, run `bash /opt/rtd/rtd-me.sh.cmd --plan`. If it is missing, does not support `--plan`, or shows fixed revision IDs instead of `main`, [download and review the current installer](#install) and run `bash ./rtd-me.sh.cmd --update`. Otherwise run `bash /opt/rtd/rtd-me.sh.cmd --update`.
 
-```bash
-bash /opt/rtd/rtd-me.sh.cmd --plan
-bash /opt/rtd/rtd-me.sh.cmd --update
-```
-
-If the file is absent or does not recognize `--plan`, download the current installer first. A legacy clean refresh may have moved your old tree to `/opt/backup`; preserve that backup before proceeding. Reinstalling tools cannot recover missing local data. Review [recovery steps](docs/GETTING_STARTED.md#recovery).
+A legacy clean refresh may have moved your old tree to `/opt/backup`; preserve that backup before proceeding. Reinstalling tools cannot recover missing local data. Review [recovery steps](docs/GETTING_STARTED.md#recovery).
 
 New self-updaters fetch Setup into a temporary directory, then run its installer automatically. Use `rtd-update-system` for operating system package updates.
 
@@ -64,7 +59,7 @@ New self-updaters fetch Setup into a temporary directory, then run its installer
 
 - [Command reference](https://github.com/vonschutter/RTD-Core-Admin-Tools/blob/main/docs/TOOLS.md)
 - [Simple Support over SSH](https://github.com/vonschutter/RTD-Core-Admin-Tools/tree/main/modules/simple-support-tool.mod)
-- [Theme Studio guide](https://github.com/vonschutter/RTD-Themes/blob/master/modules/Theme-Studio/README.md) and [screenshot gallery](https://github.com/vonschutter/RTD-Themes/blob/master/GALLERY.md)
+- [Theme Studio guide](https://github.com/vonschutter/RTD-Themes/blob/main/modules/Theme-Studio/README.md) and [screenshot gallery](https://github.com/vonschutter/RTD-Themes/blob/main/GALLERY.md)
 - [Desktop guide](https://github.com/vonschutter/RTD-Desktop-Admin-Tools/blob/main/docs/DESKTOP.md)
 - [VM and template workflows](https://github.com/vonschutter/RTD-Core-Admin-Tools/blob/main/docs/VIRTUAL_MACHINES.md)
 - [Virtualization Workstation](https://github.com/vonschutter/RTD-Virtualization-Workstation) is a separate application. Its local macOS creation action uses the Core launcher.

@@ -14,11 +14,12 @@ GOTO :CMDSCRIPT
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 #:: Author(s):	SLS, KLS, NB.  Buffalo Center, IA & Avarua, Cook Islands
-# RTD release. The Setup checkout is intentionally only this installer and documentation.
+# Keep core_rev= for existing self-updaters that check this marker before launching Setup.
+# All components follow main. The install receipt records the commits actually installed.
 # Linux: Bash 4.4+. Keep the Darwin bootstrap compatible with Bash 3.
-core_rev=17d56cabc915b1ab86a19b0b8188b7f04c55caf9
-desktop_rev=8c15f50fdffb040b56c11a963e20fd80663122c1
-themes_rev=4a89ccf75e7901e2fe225212148d1d9d19a7324b
+core_rev=main
+desktop_rev=main
+themes_rev=main
 owner=${_GIT_PROFILE:-vonschutter}
 
 usage() {
@@ -163,20 +164,19 @@ cleanup_install() {
 }
 
 checkout() {
-    local component=$1 repo=$2 pin=$3 url directory
+    local component=$1 repo=$2 branch=$3 url directory revision
     directory=$stage/$component
     url="https://github.com/$owner/$repo.git"
     if [[ -n $sources ]]; then url="$sources/$repo"; fi
-    printf 'Fetching %s (%s)\n' "$repo" "$pin"
-    git clone --quiet --depth 1 --no-local --no-checkout -- "$url" "$directory"
-    if ! git -C "$directory" cat-file -e "$pin^{commit}" 2>/dev/null; then
-        git -C "$directory" fetch --quiet --depth 1 origin "$pin"
-    fi
-    git -C "$directory" checkout --quiet --detach "$pin"
-    [[ $(git -C "$directory" rev-parse HEAD) == "$pin" ]] || { echo "Revision mismatch: $repo" >&2; return 1; }
+    printf 'Fetching %s (%s)\n' "$repo" "$branch"
+    git clone --quiet --depth 1 --no-local --single-branch --no-tags --branch "$branch" -- "$url" "$directory"
+    # --branch also accepts tags. Require the actual remote branch, even for local mirrors.
+    revision=$(git -C "$directory" rev-parse --verify "refs/remotes/origin/$branch^{commit}")
+    [[ $(git -C "$directory" rev-parse HEAD) == "$revision" ]] || { echo "Branch mismatch: $repo" >&2; return 1; }
+    printf '%s: %s\n' "$repo" "$revision"
 }
 
-# Check capabilities, not just package names. The pinned release accepts
+# Check capabilities, not just package names. Theme extraction accepts
 # bsdtar or GnomeAutoar; neither is implied by installing the desktop itself.
 theme_reader_ready() {
     command -v bsdtar >/dev/null && bsdtar --version >/dev/null 2>&1 ||
@@ -484,7 +484,7 @@ exit $?
 	set LOG_DIR=C:\%_TLA%\log
 	set CACHE_DIR=C:\%_TLA%\cache
 	set CORE_DIR=C:\%_TLA%\core
-	set _STAGE2LOC=https://raw.githubusercontent.com/vonschutter/RTD-Desktop-Admin-Tools/8c15f50fdffb040b56c11a963e20fd80663122c1/core/
+	set _STAGE2LOC=https://raw.githubusercontent.com/vonschutter/RTD-Desktop-Admin-Tools/main/core/
 	set _STAGE2FILE=rtd-oem-windows-setup-splash.ps1
 	md %TEMP%
 	md %LOG_DIR%

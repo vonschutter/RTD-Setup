@@ -5,7 +5,7 @@
 #:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::// Linux //::::
 #:: Author(s):      SLS
 VERSION="1.03"
-#:: Validate and install the local RTD working copies, not the pinned releases.
+#:: Validate and install the local RTD working copies, not the published main branches.
 #:: The same desktop installation is used locally and over SSH.
 set -eo pipefail
 
@@ -189,11 +189,11 @@ snapshot_component() {
     done < <(find "$copy/modules" -type f -name 'rtd-*' ! -executable -print0)
     check_directory_scripts "$copy" "$repo"
 
-    git init -q --template= "$copy"
+    git init -q --template= -b main "$copy"
     git -C "$copy" -c core.compression=0 add -f -A
     git -C "$copy" -c core.hooksPath=/dev/null -c user.name='RTD test' -c user.email=test@localhost \
         -c commit.gpgSign=false commit -qm "Test $repo working copy"
-    git -C "$copy" bundle create "$work/payload/$repo" HEAD
+    git -C "$copy" bundle create "$work/payload/$repo" HEAD refs/heads/main
 }
 
 prepare_install() {
@@ -212,21 +212,12 @@ prepare_install() {
     check_script_and_functions "$work/payload/rtd-me.sh.cmd"
     for repo in "${REPOS[@]}"; do snapshot_component "$repo"; done
 
-    # Only the test invocation gets snapshot pins. Bash's $0 remains the
-    # pristine installer, which Setup copies to /opt/rtd for updates and VMs.
-    local core desktop themes
-    core=$(git -C "$work/RTD-Core-Admin-Tools" rev-parse HEAD)
-    desktop=$(git -C "$work/RTD-Desktop-Admin-Tools" rev-parse HEAD)
-    themes=$(git -C "$work/RTD-Themes" rev-parse HEAD)
-    sed -e "s/^core_rev=.*/core_rev=$core/" \
-        -e "s/^desktop_rev=.*/desktop_rev=$desktop/" \
-        -e "s/^themes_rev=.*/themes_rev=$themes/" \
-        "$work/payload/rtd-me.sh.cmd" > "$work/payload/rtd-me.sh.cmd.test"
+    # Each bundle exposes main, so exercise the unmodified production installer.
     cat > "$work/payload/install.sh" <<'RUN'
 #!/usr/bin/env bash
 set -e
 cd -- "$(dirname -- "$0")"
-exec bash -c 'source "$0.test"' "$PWD/rtd-me.sh.cmd" \
+exec bash "$PWD/rtd-me.sh.cmd" \
     --noninteractive --profile desktop --source-dir "$PWD" "$@"
 RUN
 }

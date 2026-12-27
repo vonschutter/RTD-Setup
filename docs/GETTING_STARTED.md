@@ -10,13 +10,13 @@ Use Bash 4.4 or newer on Linux. Check the target with `hostname` and `cat /etc/o
 
 ## Desktop theme prerequisites
 
-Desktop and VDI installs check the GTK 3 Python bindings and an archive reader supported by the pinned theme tools. If needed, Setup installs the distro packages, tries the GnomeAutoar alternative if bsdtar is unavailable, and checks again before registering the tools. Headless installs do not pull in these graphical dependencies. To repair an older tools-only install, run the current installer with `--repair` and the existing profile.
+Desktop and VDI installs check the GTK 3 Python bindings and an archive reader supported by the theme tools. If needed, Setup installs the distro packages, tries the GnomeAutoar alternative if bsdtar is unavailable, and checks again before registering the tools. Headless installs do not pull in these graphical dependencies. To repair an older tools-only install, run the current installer with `--repair` and the existing profile.
 
 Theme Studio’s graphical interface uses GTK 4 and Libadwaita. Its launcher checks for missing requirements. Review any installation prompt, then continue with your selection.
 
 ## Install on Linux
 
-Run `bash rtd-me.sh.cmd --plan` to see the profile and exact component revisions without changing files. Run without `--plan` to install.
+Run `bash rtd-me.sh.cmd --plan` to see the profile and component branches without changing files. Run without `--plan` to install.
 
 On a local X11 or Wayland desktop, the Zenity window checks off each phase as it finishes. The percentage counts completed steps, not downloaded bytes. Closing the window does not cancel setup. After verification the window closes and any interactive configuration menus open separately.
 
@@ -33,10 +33,10 @@ Over SSH, without a desktop session, or during unattended installation, progress
 | `--handoff tools-only` | Noninteractive tools only. Use this when an external builder owns guest verification and shutdown. |
 | `--handoff oem` | Set up login greetings; on desktops also schedule OEM setup. |
 | `--handoff template` | Desktop or VDI only. Schedule supported template finalization; unsupported cases use manual OEM setup. |
-| `--update` | Apply this installer's pinned release without replaying first-login workflows. |
+| `--update` | Fetch the current `main` branch of each selected component without replaying first-login workflows. |
 | `--repair` | Replace modified managed files after you have saved your changes. |
 | `--rollback` | Restore the previous installation and registrations without fetching new repositories. |
-| `--source-dir PATH` | Use local Git repositories named RTD-Core-Admin-Tools, RTD-Desktop-Admin-Tools and RTD-Themes at the pinned revisions. A headless install needs only Core. |
+| `--source-dir PATH` | Use local Git repositories named RTD-Core-Admin-Tools, RTD-Desktop-Admin-Tools and RTD-Themes at their local `main` branch tips, regardless of which branch is checked out. A headless install needs only Core. |
 | `--root PATH` | Test in a private filesystem root with its own opt, usr and var directories, no sudo, package installation or OEM actions. Not a relocatable boot image. |
 
 ## Confirm installation
@@ -59,7 +59,7 @@ On a **desktop or VDI** installation, open **RTD → RTD Theme Studio** or run `
 - For a different desktop layout, open **OS Look**. To keep the layout and change the wallpaper and colors, open **Plus!**.
 - For a segmented prompt, open **Terminal**, select your terminal and shell, then choose **Starship · Titus Rounded** or **Starship · Titus Sharp**. Click **Apply terminal theme** and open a new terminal window. **Undo terminal change** reverses the last terminal change independently of the desktop.
 
-If the prompts are missing, close Studio and run `rtd-self-update`. Check for both IDs with `rtd-theme-studio list terminal --search titus`, then reopen Studio. See [the prompts in Bash](https://github.com/vonschutter/RTD-Themes/blob/master/GALLERY.md#titus-prompts) or [troubleshoot fonts and shell settings](https://github.com/vonschutter/RTD-Themes/blob/master/modules/Theme-Studio/README.md#terminal-troubleshooting).
+If the prompts are missing, close Studio and run `rtd-self-update`. Check for both IDs with `rtd-theme-studio list terminal --search titus`, then reopen Studio. See [the prompts in Bash](https://github.com/vonschutter/RTD-Themes/blob/main/GALLERY.md#titus-prompts) or [troubleshoot fonts and shell settings](https://github.com/vonschutter/RTD-Themes/blob/main/modules/Theme-Studio/README.md#terminal-troubleshooting).
 
 ## Try Simple Support
 
@@ -85,7 +85,7 @@ Run the same file with CMD on Windows. The installer downloads the graphical spl
 
 ## Test local changes before publishing
 
-The [test-rtd helper](../tests/test-rtd) runs a desktop installation using your working copies of Core, Desktop Admin and Themes. Unlike `--source-dir` alone, it includes uncommitted edits and new, non-ignored files without changing the release pins. Review those files before deploying, especially to another machine.
+The [test-rtd helper](../tests/test-rtd) runs a desktop installation using your working copies of Core, Desktop Admin and Themes. Unlike `--source-dir` alone, it includes uncommitted edits and new, non-ignored files by creating temporary single-commit bundles on `main`. Review those files before deploying, especially to another machine.
 
 Keep all four checkouts under `~/GIT` with their original repository names. From `~/GIT/RTD-Setup`, try an isolated installation first:
 
@@ -95,6 +95,8 @@ Keep all four checkouts under `~/GIT` with their original repository names. From
 
 Inspect the result in `~/.cache/rtd-test-root/opt/rtd`. To update the **live** installation in `/opt/rtd`, use `./tests/test-rtd --local` on this computer or `./tests/test-rtd --remote user@host` over SSH. The helper uses Git, rsync and ShellCheck; remote deployment also uses SSH, SCP and Ansible.
 
-## Publishing a coordinated release
+## Publishing changes
 
-Publish Core and Desktop on `main` and RTD-Themes on `master` and check that all pinned commits are fetchable from a clean guest. The current [Core builder](https://github.com/vonschutter/RTD-Core-Admin-Tools/blob/main/docs/DEPLOYMENT.md) and Virtualization Workstation expect the installer at the immutable Setup tag `rtd-split-v1.3`. Publish that tag before distributing new builders, verify the installer checksum in Workstation and switch Setup's default branch last. Do not direct clients to a release tag before the component repositories are accessible.
+Push tested changes directly to `main` in the affected repository. The installer and `rtd-self-update` follow `main` for Core, Desktop and Themes, so publishing a component does not require an installer edit or tag. Publish compatible component changes before an installer change that needs them.
+
+`--plan` shows the branches without contacting GitHub. The update log and `/opt/rtd/.rtd-install.json` record the exact commits fetched. These records do not constrain the next update. Use `rtd-self-update --rollback` to restore the previous local installation without fetching anything.
