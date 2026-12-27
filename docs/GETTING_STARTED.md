@@ -2,6 +2,8 @@
 
 [Installer overview](../README.md) · [Installer source](../rtd-me.sh.cmd)
 
+RTD Setup installs a collection of tools for common Linux tasks. Once setup is complete, open the tool for the job you want to do. You don't need to run the installer each time.
+
 ## Before you start
 
 Use Bash 4.4 or newer on Linux. Check the target with `hostname` and `cat /etc/os-release`. Allow free space for staged repositories, the assembled files and the existing installation. The live installer requests sudo, installs missing prerequisites via APT, DNF, YUM or Zypper, and uses Git and Python 3.8+ to verify and register the checkout. Check connectivity to your distribution repositories and GitHub. Start from a saved copy; do not pipe an unreviewed download into a root shell.
@@ -41,6 +43,15 @@ rtd-simple-support-tool --help
 ```
 
 Check the component IDs and registrations in `/opt/rtd/.rtd-install.json`. Read the installed handbook at `/opt/rtd/docs/USE_CASES.md`. Desktop users can find the graphical shortcuts together under **RTD** in the application menu or GNOME overview. After an SSH or unattended update, sign out and back in once if the folder is missing. GNOME-specific entries appear only in suitable sessions. Theme Manager, Theme Studio and the compatibility look switcher now come from RTD-Themes. Their command names are unchanged. Use **Plus! Themes** in Theme Manager to preview and apply local packs, or open Studio for online themes. Simple Support remains a terminal command. To change the installed profile, run the current installer with an explicit profile and `--update`.
+
+## Try Simple Support
+
+You can check how much storage space is left without changing or deleting any files. This works at your computer or over a remote SSH connection.
+
+1. Open a terminal and run `rtd-simple-support-tool`. Enter your administrator password if prompted.
+2. Use the arrow keys and **Enter** to choose **System → System information → Storage utilization**.
+3. Find the row with `/` in the **Mounted on** column. That's where Linux is installed. **Avail** shows how much space is left, and **Use%** shows how much is already in use.
+4. Press **Enter** to return. If space is low, choose **Home directory usage** to see how much space each user's files occupy.
 
 ## Recovery
 

@@ -1,6 +1,21 @@
 # RTD Setup
 
-Install RTD administration tools on a Linux server, workstation or virtual desktop. This repository contains the installer and its guide. The installer combines the selected repositories under `/opt/rtd`. It never uses the Setup checkout as the tool payload.
+**RTD (RunTime Data) Tools** are a collection of programs that help you set up, maintain and troubleshoot Linux computers. RTD Setup is the installer that puts those programs on your computer.
+
+Many everyday jobs take several Linux commands. RTD brings those steps together in menus so you can choose what you want to do without having to remember each command. You can use graphical tools at your desk or work through a text menu when helping someone remotely.
+
+## What can I do with RTD?
+
+- **Find out why a disk is nearly full.** Open Simple Support to check free space, then see which folders use the most room.
+- **Move to a new computer.** Use User Backup to save an encrypted copy of your files, browser profiles and desktop settings before reinstalling Linux.
+- **Keep software up to date.** Use the system updater to check for and install updates from several software sources in one place.
+- **Personalize your desktop.** Preview a look in Theme Manager and choose which parts to apply. For example, change the wallpaper and icons but keep your current application style.
+
+After installation, look for **RTD** in your applications menu. For a first look at the terminal tools, [check your disk space with Simple Support](docs/GETTING_STARTED.md#try-simple-support).
+
+## Which tools will I get?
+
+Setup normally chooses for you. A **headless** computer is one you manage without a graphical desktop, usually by connecting remotely. A **virtual desktop (VDI)** is a desktop running inside a virtual machine.
 
 | Target | Components | Access |
 | --- | --- | --- |
@@ -9,7 +24,7 @@ Install RTD administration tools on a Linux server, workstation or virtual deskt
 
 ## Install
 
-Use a normal administrative account. Download the file into a fresh directory, review it and preview the target profile before running it.
+Open a terminal on the computer you want to set up. Use an account with permission to install software. In an empty folder, run these commands one at a time. Press **Q** to leave the file viewer. The `--plan` command previews what Setup will install; the final command starts the installation.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/vonschutter/RTD-Setup/main/rtd-me.sh.cmd -o rtd-me.sh.cmd
@@ -18,7 +33,7 @@ bash ./rtd-me.sh.cmd --plan
 bash ./rtd-me.sh.cmd
 ```
 
-With no profile argument, the installer preserves a previous selection or checks for installed X11 and Wayland sessions. Over SSH you can select the target explicitly:
+Setup keeps the tools in `/opt/rtd` and remembers your selection for future updates. If you're using SSH (a secure remote terminal), you can also choose the installation type yourself:
 
 ```bash
 bash ./rtd-me.sh.cmd --profile headless --noninteractive
