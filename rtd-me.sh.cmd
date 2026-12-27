@@ -16,9 +16,9 @@ GOTO :CMDSCRIPT
 #:: Author(s):	SLS, KLS, NB.  Buffalo Center, IA & Avarua, Cook Islands
 # RTD release. The Setup checkout is intentionally only this installer and documentation.
 # Linux: Bash 4.4+. Keep the Darwin bootstrap compatible with Bash 3.
-core_rev=e8c656d51e2407b9ca9c4d42bf16e6fd03280502
-desktop_rev=0c56a531ede436febcf9eb8aeb1669a07b6d4856
-themes_rev=38aeb356b38742c6b34a38c82edc04facebd5845
+core_rev=6ef41ca9df5ef701f2b5175abc3e9ccd4fb911ee
+desktop_rev=8c15f50fdffb040b56c11a963e20fd80663122c1
+themes_rev=bc568387db707674045db03bfae7b2f7efe2abca
 owner=${_GIT_PROFILE:-vonschutter}
 
 usage() {
@@ -259,7 +259,13 @@ linux_install() {
         return 0
     fi
     if [[ -z $root && $EUID != 0 ]]; then
-        exec sudo --preserve-env=DISPLAY,WAYLAND_DISPLAY,XAUTHORITY,XDG_RUNTIME_DIR,DBUS_SESSION_BUS_ADDRESS,XDG_CURRENT_DESKTOP,DESKTOP_SESSION,XDG_SESSION_TYPE,SSH_CONNECTION,SSH_TTY,RTD_BOOTSTRAP_NO_GUI,_GIT_PROFILE -H bash "$script" "${original[@]}"
+        sudo --preserve-env=DISPLAY,WAYLAND_DISPLAY,XAUTHORITY,XDG_RUNTIME_DIR,DBUS_SESSION_BUS_ADDRESS,XDG_CURRENT_DESKTOP,DESKTOP_SESSION,XDG_SESSION_TYPE,SSH_CONNECTION,SSH_TTY,RTD_BOOTSTRAP_NO_GUI,_GIT_PROFILE -H bash "$script" "${original[@]}" || return $?
+        # GNOME stores its app grid in the user's session, never in root's.
+        # Other accounts and unattended desktop installs get the login hook.
+        if [[ $mode != rollback && $profile != headless && -f $live/core/rtd-app-folder.py ]] && desktop_session; then
+            python3 -I "$live/core/rtd-app-folder.py" || printf 'RTD folder setup deferred until login.\n' >&2
+        fi
+        return 0
     fi
     if [[ -z $root && -z ${HOME:-} ]]; then export HOME=/root; fi
     if (( noninteractive )); then export RTD_NONINTERACTIVE=1 DEBIAN_FRONTEND=noninteractive; fi
@@ -436,7 +442,7 @@ exit $?
 	set LOG_DIR=C:\%_TLA%\log
 	set CACHE_DIR=C:\%_TLA%\cache
 	set CORE_DIR=C:\%_TLA%\core
-	set _STAGE2LOC=https://raw.githubusercontent.com/vonschutter/RTD-Desktop-Admin-Tools/0c56a531ede436febcf9eb8aeb1669a07b6d4856/core/
+	set _STAGE2LOC=https://raw.githubusercontent.com/vonschutter/RTD-Desktop-Admin-Tools/8c15f50fdffb040b56c11a963e20fd80663122c1/core/
 	set _STAGE2FILE=rtd-oem-windows-setup-splash.ps1
 	md %TEMP%
 	md %LOG_DIR%

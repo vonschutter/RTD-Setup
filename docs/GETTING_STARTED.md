@@ -40,7 +40,7 @@ test -r /opt/rtd/core/_rtd_library
 rtd-simple-support-tool --help
 ```
 
-Check the component IDs and registrations in `/opt/rtd/.rtd-install.json`. Read the installed handbook at `/opt/rtd/docs/USE_CASES.md`. Desktop users can look for RTD VM Tool and RTD User Backup in their application menu. GNOME-specific entries appear only in suitable sessions. Theme Manager, Theme Studio and the compatibility look switcher now come from RTD-Themes. Their command names are unchanged. Use **Plus! Themes** in Theme Manager to preview and apply local packs, or open Studio for online themes. Simple Support remains a terminal command. To change the installed profile, run the current installer with an explicit profile and `--update`.
+Check the component IDs and registrations in `/opt/rtd/.rtd-install.json`. Read the installed handbook at `/opt/rtd/docs/USE_CASES.md`. Desktop users can find the graphical shortcuts together under **RTD** in the application menu or GNOME overview. After an SSH or unattended update, sign out and back in once if the folder is missing. GNOME-specific entries appear only in suitable sessions. Theme Manager, Theme Studio and the compatibility look switcher now come from RTD-Themes. Their command names are unchanged. Use **Plus! Themes** in Theme Manager to preview and apply local packs, or open Studio for online themes. Simple Support remains a terminal command. To change the installed profile, run the current installer with an explicit profile and `--update`.
 
 ## Recovery
 
@@ -57,4 +57,4 @@ Run the same file with CMD on Windows. The installer downloads the graphical spl
 
 ## Publishing a coordinated release
 
-Publish Core and Desktop on `main` and RTD-Themes on `master` and check that all pinned commits are fetchable from a clean guest. The current [Core builder](https://github.com/vonschutter/RTD-Core-Admin-Tools/blob/main/docs/DEPLOYMENT.md) and Virtualization Workstation expect the installer at the immutable Setup tag `rtd-split-v1.2`. Publish that tag before distributing new builders, verify the installer checksum in Workstation and switch Setup's default branch last. Do not direct clients to a release tag before the component repositories are accessible.
+Publish Core and Desktop on `main` and RTD-Themes on `master` and check that all pinned commits are fetchable from a clean guest. The current [Core builder](https://github.com/vonschutter/RTD-Core-Admin-Tools/blob/main/docs/DEPLOYMENT.md) and Virtualization Workstation expect the installer at the immutable Setup tag `rtd-split-v1.3`. Publish that tag before distributing new builders, verify the installer checksum in Workstation and switch Setup's default branch last. Do not direct clients to a release tag before the component repositories are accessible.

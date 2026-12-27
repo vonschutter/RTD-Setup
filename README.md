@@ -25,7 +25,7 @@ bash ./rtd-me.sh.cmd --profile headless --noninteractive
 bash ./rtd-me.sh.cmd --profile desktop --noninteractive
 ```
 
-Choose one command. Noninteractive installation registers tools without opening setup menus. The desktop profile downloads themes but does not apply them to every user. Core includes optional GUI frontends even on servers; only desktop and VDI profiles create menu entries. See the [installation and recovery guide](docs/GETTING_STARTED.md) for image builds and platform-specific setup.
+Choose one command. Noninteractive installation registers tools without opening setup menus. The desktop profile downloads themes but does not apply them to every user. Core includes optional GUI frontends even on servers; only desktop and VDI profiles create shortcuts, grouped under **RTD**. See the [installation and recovery guide](docs/GETTING_STARTED.md) for image builds and platform-specific setup.
 
 On a local desktop, Zenity shows a live checklist and progress bar. SSH and headless sessions report progress in the terminal. Closing the progress window leaves installation running.
 
