@@ -18,7 +18,9 @@ The guided installer and `--auto` check for Python 3.10+, GTK 4 and Libadwaita w
 
 Run `bash rtd-me.sh.cmd` to choose components. On a local desktop, select the cards you want and click **Install**. In the terminal, enter numbers separated by commas, press Enter to accept the suggested selection, or type `q` to cancel. Selection happens before Setup requests administrator access.
 
-![Choose RTD components](images/components.png)
+The GTK installer starts full screen. Press **Esc** to switch to a window, for example to answer a terminal password prompt. **F11** or the button in the upper right toggles full screen. Switching views keeps your selections and does not interrupt an installation or dismiss a retry prompt. On small displays, scroll the center panel to see all the choices.
+
+![Full-screen RTD component picker](images/components.png)
 
 1. **Core Admin** provides the system tools and shared library. Choose it alone for a terminal-only installation.
 2. **Desktop Admin** adds graphical utilities and includes Core.

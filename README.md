@@ -38,7 +38,7 @@ bash ./rtd-me.sh.cmd --plan
 bash ./rtd-me.sh.cmd
 ```
 
-On a desktop, click the components you want, then **Install**. Over SSH, enter numbers separated by commas, press Enter to accept the suggestion, or type `q` to cancel.
+The GTK installer opens full screen with a centered selection panel. Press **Esc** to switch to a window without losing your choices, or **F11** to toggle full screen. Click the components you want, then **Install**. Over SSH, enter numbers separated by commas, press Enter to accept the suggestion, or type `q` to cancel.
 
 To skip Setup questions, use **one** of these commands. The first accepts the suggested selection. The second explicitly includes all four components:
 

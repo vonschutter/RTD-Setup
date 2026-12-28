@@ -471,7 +471,7 @@ import gi
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
-from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
+from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, Pango
 
 if not Gtk.init_check()[0]:
     sys.exit(78)
@@ -479,6 +479,16 @@ script, logo, defaults, live, *args = sys.argv[1:]
 css = Gtk.CssProvider()
 css.load_from_data(b"""
 window {background: #f5f8fc; color: #122e49; font-family: sans-serif; font-size: 14px;}
+window.immersive {
+    background:
+        radial-gradient(ellipse at 108% -12%, transparent 42%, rgba(119,218,255,.13) 42.1%, transparent 56%),
+        radial-gradient(ellipse at -8% 115%, transparent 49%, rgba(54,181,245,.16) 49.1%, transparent 63%),
+        linear-gradient(125deg, #082947, #005795 56%, #0089b9);
+}
+#panel {background: #f5f8fc;}
+.immersive #panel {border-radius: 16px; margin: 16px 0; box-shadow: 0 14px 40px rgba(0,20,45,.32);}
+.immersive #mast {border-radius: 16px 16px 0 0;}
+.immersive #foot {border-radius: 0 0 16px 16px;}
 #mast, #foot {background: white; padding: 14px 28px;}
 #mast {border-bottom: 1px solid #dfe7ef;}
 #foot {border-top: 1px solid #dfe7ef;}
@@ -492,6 +502,7 @@ window {background: #f5f8fc; color: #122e49; font-family: sans-serif; font-size:
 button {background: #fff; color: #334d65; border: 1px solid #ccd9e5; border-radius: 8px; padding: 8px 18px; box-shadow: none; text-shadow: none;}
 button:hover {background: #edf5ff; border-color: #6ea7d7;}
 button:focus {outline: 2px solid #609ee4; outline-offset: 2px;}
+button#mode {padding: 5px 10px; margin-left: 12px; font-size: 12px;}
 button#go {background: #006ec3; border-color: #006ec3; color: white; font-weight: bold;}
 button#go:hover {background: #045a9d;}
 button#go:disabled {background: #8299ab; border-color: #8299ab;}
@@ -508,6 +519,9 @@ progressbar trough, progressbar progress {min-height: 10px; border: none; border
 progressbar trough {background: #dce7f1;}
 progressbar progress {background: linear-gradient(to right,#0069c1,#00a6d9);}
 #output, #output text {background: #12283d; color: #e4f3ff; font: 12px monospace;}
+.compact #mast, .compact #foot {padding: 6px 16px;}
+.compact #body {padding: 10px 16px;}
+.compact button.card {padding: 6px 12px;}
 """)
 Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
@@ -520,24 +534,45 @@ def box(parent, name="", gap=0, row=False, expand=False):
 def label(parent, text, name, expand=False):
     widget = Gtk.Label(label=text, xalign=0)
     widget.set_name(name)
+    widget.set_line_wrap(True)
     parent.pack_start(widget, expand, True, 0)
     return widget
+
+class Panel(Gtk.Box):
+    WIDTH = 642
+
+    # A natural width, not a minimum: narrow screens can still wrap the labels.
+    def do_get_preferred_width(self):
+        minimum, _ = Gtk.Box.do_get_preferred_width(self)
+        return minimum, max(self.WIDTH, minimum)
+
+class Page(Gtk.ScrolledWindow):
+    # GTK's scroller normally measures unwrapped text. Request the height of
+    # the wrapped cards, but still let short displays scroll between the bars.
+    def do_get_preferred_height_for_width(self, width):
+        minimum, natural = Gtk.ScrolledWindow.do_get_preferred_height_for_width(self, width)
+        if self.get_child():
+            natural = max(natural, self.get_child().get_preferred_height_for_width(width)[1])
+        return minimum, natural
 
 class Setup(Gtk.Window):
     def __init__(self):
         super().__init__(title="RTD Setup")
         self.set_position(Gtk.WindowPosition.CENTER)
-        self.set_default_size(642, -1)
+        self.set_default_size(Panel.WIDTH, -1)
         self.set_icon_name("system-software-install")
         self.connect("delete-event", self.close_window)
         self.connect("key-press-event", self.key)
+        self.connect("window-state-event", self.window_state)
+        self.connect("size-allocate", self.fit_screen)
         self.child = None
         self.last_phase = None
         self.result = 0
         self.waiting = False
         self.rows = []
         self.index = 0
-        self.main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.main = Panel(orientation=Gtk.Orientation.VERTICAL, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+        self.main.set_name("panel")
         self.add(self.main)
         mast = box(self.main, "mast", row=True)
         try:
@@ -546,11 +581,26 @@ class Setup(Gtk.Window):
             mast.pack_start(image, False, False, 0)
         except (GLib.Error, TypeError):
             label(mast, "RunTime Data", "brand")
-        badge = Gtk.Label(label="RTD Setup   /   Linux")
-        badge.set_name("badge")
-        badge.set_valign(Gtk.Align.CENTER)
-        mast.pack_end(badge, False, False, 0)
-        self.body = box(self.main, "body", 8, expand=True)
+        self.mode = Gtk.Button()
+        self.mode.set_name("mode")
+        self.mode.set_valign(Gtk.Align.CENTER)
+        self.mode.set_always_show_image(True)
+        self.mode.connect("clicked", self.toggle_fullscreen)
+        mast.pack_end(self.mode, False, False, 0)
+        self.set_mode(False)
+        self.badge = Gtk.Label(label="RTD Setup   /   Linux")
+        self.badge.set_name("badge")
+        self.badge.set_valign(Gtk.Align.CENTER)
+        self.badge.set_ellipsize(Pango.EllipsizeMode.END)
+        mast.pack_end(self.badge, False, False, 0)
+        # Keep the header and action buttons reachable on short VM displays.
+        self.viewport = Page()
+        self.viewport.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.viewport.set_propagate_natural_height(True)
+        self.main.pack_start(self.viewport, True, True, 0)
+        self.body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.body.set_name("body")
+        self.viewport.add(self.body)
         self.title = label(self.body, "Choose what to install", "title")
         self.hint = label(self.body, "", "hint")
         self.cards = box(self.body, gap=9)
@@ -592,7 +642,46 @@ class Setup(Gtk.Window):
         self.go.connect("clicked", self.start)
         self.foot.add(self.go)
         self.update_selection()
+        self.fullscreen()
         self.show_all()
+
+    def fit_screen(self, widget, allocation):
+        style = self.get_style_context()
+        self.badge.set_visible(allocation.width >= 550)
+        compact_height = 670 if self.in_fullscreen or hasattr(self, "bar") else 610
+        if allocation.height < compact_height or allocation.width < Panel.WIDTH:
+            style.add_class("compact")
+        else:
+            style.remove_class("compact")
+
+    def set_mode(self, fullscreen):
+        self.in_fullscreen = fullscreen
+        icon = "view-restore-symbolic" if fullscreen else "view-fullscreen-symbolic"
+        action = "Exit full screen (Esc)" if fullscreen else "Full screen (F11)"
+        self.mode.set_image(Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.BUTTON))
+        self.mode.set_label("Esc" if fullscreen else "F11")
+        self.mode.set_tooltip_text(action)
+        self.mode.get_accessible().set_name(action)
+
+    def window_state(self, widget, event):
+        state = event.new_window_state
+        if event.changed_mask & Gdk.WindowState.FULLSCREEN:
+            self.set_mode(bool(state & Gdk.WindowState.FULLSCREEN))
+        style = self.get_style_context()
+        immersive = state & (Gdk.WindowState.FULLSCREEN | Gdk.WindowState.MAXIMIZED)
+        self.main.set_valign(Gtk.Align.CENTER if immersive else Gtk.Align.FILL)
+        self.main.set_margin_start(24 if immersive else 0)
+        self.main.set_margin_end(24 if immersive else 0)
+        if immersive:
+            style.add_class("immersive")
+        else:
+            style.remove_class("immersive")
+
+    def toggle_fullscreen(self, *_):
+        if self.in_fullscreen:
+            self.unfullscreen()
+        else:
+            self.fullscreen()
 
     def update_selection(self, changed=None):
         core = self.choices["core"][0]
@@ -617,8 +706,12 @@ class Setup(Gtk.Window):
             self.hint.set_text("Select the tools you want on this computer.")
 
     def key(self, widget, event):
+        if event.keyval == Gdk.KEY_F11:
+            self.toggle_fullscreen()
+            return True
         if event.keyval == Gdk.KEY_Escape:
-            return self.close_window()
+            self.unfullscreen()
+            return True
         return False
 
     def close_window(self, *_):
@@ -646,6 +739,7 @@ class Setup(Gtk.Window):
                 self.reply(b"r\n")
             return
         if not hasattr(self, "bar"):
+            self.viewport.get_vadjustment().set_value(0)
             self.cards.destroy()
             self.note.destroy()
             self.bar = Gtk.ProgressBar()
@@ -656,7 +750,8 @@ class Setup(Gtk.Window):
             heading = label(self.body, "Installation log", "name")
             heading.set_margin_top(8)
             scroll = Gtk.ScrolledWindow()
-            scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+            # A long Git log line must not raise the window's minimum width.
+            scroll.set_policy(Gtk.PolicyType.EXTERNAL, Gtk.PolicyType.AUTOMATIC)
             scroll.set_min_content_height(146)
             self.body.pack_start(scroll, True, True, 0)
             self.log = Gtk.TextView(editable=False, cursor_visible=False, wrap_mode=Gtk.WrapMode.WORD_CHAR,
@@ -667,7 +762,7 @@ class Setup(Gtk.Window):
             scroll.get_vadjustment().connect("changed", lambda a: a.set_value(a.get_upper() - a.get_page_size()))
             self.body.show_all()
         self.title.set_text("Preparing installation")
-        self.hint.set_text("Confirm administrator access if asked. Check the terminal for a password prompt.")
+        self.hint.set_text("If the terminal asks for your password, press Esc to leave full screen.")
         self.go.hide()
         self.cancel.set_label("Hide")
         self.status.set_text("Starting…")
