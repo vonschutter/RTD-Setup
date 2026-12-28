@@ -40,6 +40,56 @@ class InstallerTests(unittest.TestCase):
             else:
                 self.assertIn("--interactive --components core,themes", result.stdout)
 
+    @unittest.skipIf(os.geteuid() == 0, "exercises the user-side sudo handoff")
+    def test_relaunch_uses_installer_not_shell_name_in_working_directory(self):
+        home = self.sources / "user home"
+        home.mkdir()
+        (home / "bash").write_text("exit 99\n")
+        # Inspect the exact path passed to the administrator handoff. Do not
+        # execute sudo. The path must exist for the entire worker lifetime.
+        sudo = self.sources / "sudo"
+        sudo.write_text("""#!/bin/bash
+set -e
+while (( $# )) && [[ ${1##*/} != bash ]]; do shift; done
+shift
+test -f "$1"
+cp -- "$1" captured
+printf '%s\\n' "$@"
+exit 45
+""")
+        sudo.chmod(0o755)
+        env = dict(self.env, HOME=str(home), TMPDIR=str(self.sources),
+                   PATH=str(self.sources) + os.pathsep + os.environ["PATH"])
+        text = INSTALLER.read_text()
+        commands = (
+            (["bash", INSTALLER, "--auto"], ""),
+            (["bash", "-c", 'source "$1" --auto', "bash", INSTALLER], ""),
+            (["bash", "-c", text.rstrip("\n"), "bash", "--auto"], ""),
+            (["bash", "-s", "--", "--auto"], text),
+            (["bash", "-c", 'bash <(cat "$1") --auto', "bash", INSTALLER], ""),
+        )
+        for command, data in commands:
+            with self.subTest(launch=str(command[1])):
+                result = subprocess.run(command, input=data, text=True, env=env, cwd=home,
+                                        capture_output=True, timeout=10)
+                self.assertEqual(result.returncode, 45, result.stdout + result.stderr)
+                self.assertIn("--auto", result.stdout)
+                copy = (home / "captured").read_text()
+                self.assertIn("GOTO :CMDSCRIPT", copy)
+                self.assertEqual(copy[copy.index("core_rev="):], text[text.index("core_rev="):])
+                self.assertFalse(list(self.sources.glob("rtd-launch.*")))
+                (home / "captured").unlink()
+
+    def test_truncated_stream_never_starts_installation(self):
+        partial = INSTALLER.read_text().split("\n:CMDSCRIPT\n")[0]
+        result = subprocess.run(["bash", "-s", "--", "--root", self.root, "--plan"],
+                                input=partial, text=True, env=self.env, cwd=self.sources,
+                                capture_output=True, timeout=5)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Incomplete RTD Setup download", result.stderr)
+        self.assertNotIn("RTD install:", result.stdout)
+        self.assertFalse(self.root.exists())
+
     def test_interactive_selection_and_cancellation(self):
         for choice, components in (("1", ("Core",)), ("2", ("Core", "Desktop")),
                                    ("3", ("Core", "Themes")), ("4", ("Virtualization",)),

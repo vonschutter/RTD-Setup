@@ -14,6 +14,52 @@ GOTO :CMDSCRIPT
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 #:: Author(s):	SLS, KLS, NB.  Buffalo Center, IA & Avarua, Cook Islands
+# Check the source at top level: inside a function Bash can report "bash"
+# for stdin. The GUI, privilege handoff and installed copy need a real file.
+if [[ $OSTYPE == linux* && ! -f ${BASH_SOURCE[0]:-} ]]; then
+    (
+        set -e
+        dir=$(mktemp -d "${TMPDIR:-/tmp}/rtd-launch.XXXXXXXX")
+        installer=$dir/rtd-me.sh.cmd
+        trap 'rm -f -- "$installer"; rmdir -- "$dir"' EXIT
+        if [[ -z ${BASH_SOURCE[0]:-} && -n ${BASH_EXECUTION_STRING:-} ]]; then
+            # bash -c "$(…)" already holds the whole download. Never relaunch
+            # an enclosing shell command (for example an eval wrapper) as root.
+            if [[ $BASH_EXECUTION_STRING != '#!/usr/bin/env bash'$'\n'* ]]; then
+                echo 'Save the installer and run: bash ./rtd-me.sh.cmd' >&2
+                exit 2
+            fi
+            printf '%s\n' "${BASH_EXECUTION_STRING%$'\n'}" > "$installer"
+        elif [[ -p ${BASH_SOURCE[0]:-} || ( -z ${BASH_SOURCE[0]:-} && ! -t 0 ) ]]; then
+            # For pipes, restore the Bash/CMD header, then copy everything
+            # following this block, including the Windows worker, before acting.
+            printf '%s\n' '#!/usr/bin/env bash' ':<<"::CMDLITERAL"' cls '@ECHO OFF' \
+                'GOTO :CMDSCRIPT' '::CMDLITERAL' > "$installer"
+            if [[ -n ${BASH_SOURCE[0]:-} && ${BASH_SOURCE[0]} != /dev/stdin ]]; then
+                cat < "${BASH_SOURCE[0]}" >> "$installer"
+            else
+                cat >> "$installer"
+                # The pipe carried code, not answers to the terminal picker.
+                if { : </dev/tty; } 2>/dev/null; then exec </dev/tty; fi
+            fi
+        else
+            echo 'Cannot read the installer source. Save it and run: bash ./rtd-me.sh.cmd' >&2
+            exit 2
+        fi
+        if [[ $(tail -n 1 "$installer") != RTD_BATCH_SECTION ]] || ! bash -n "$installer"; then
+            echo 'Incomplete RTD Setup download. Download rtd-me.sh.cmd again and retry.' >&2
+            exit 1
+        fi
+        bash "$installer" "$@"
+    )
+    exit $?
+fi
+if [[ $OSTYPE == linux* ]] && (return 0 2>/dev/null); then
+    # Sourcing a saved installer should not change or exit the caller's shell.
+    bash -- "${BASH_SOURCE[0]}" "$@"
+    return $?
+fi
+
 # Keep core_rev= for existing self-updaters that check this marker before launching Setup.
 # All components follow main. The install receipt records the commits actually installed.
 # Linux: Bash 4.4+. Keep the Darwin bootstrap compatible with Bash 3.
@@ -885,7 +931,7 @@ linux_install() {
     local script live state arg show_gui=0 defer_splash=0 step=0 automatic=0 interactive=0
     local requested="" selection="" defaults="" tools="" saved="" gui=0 rc=0
     local -a steps=("Check system requirements") original=("$@") flags=() desktop_user=()
-    script=$(readlink -f -- "$0")
+    script=$(readlink -e -- "${BASH_SOURCE[0]}")
     if (( $# == 0 )); then interactive=1; fi
     while (( $# )); do
         arg=$1; shift
