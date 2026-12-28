@@ -16,12 +16,16 @@ After installation, look for **RTD** in your applications menu. For a first look
 
 ## Which tools will I get?
 
-Setup normally chooses for you. A **headless** computer is one you manage without a graphical desktop, usually by connecting remotely. A **virtual desktop (VDI)** is a desktop running inside a virtual machine.
+On Linux, run Setup without options to choose your tools. It suggests a starting selection based on your previous installation or the type of computer. A **headless** computer is one you manage without a graphical desktop, usually by connecting remotely. A **virtual desktop (VDI)** is a desktop running inside a virtual machine.
 
-| Target | Components | Access |
+| Target | Suggested components | Access |
 | --- | --- | --- |
 | Headless | [Core](https://github.com/vonschutter/RTD-Core-Admin-Tools) | Commands in `/usr/local/bin`, including Simple Support, VM Tool, macOS KVM, Ventoy and User Backup |
 | Desktop or VDI | Core + [Desktop](https://github.com/vonschutter/RTD-Desktop-Admin-Tools) + [Themes](https://github.com/vonschutter/RTD-Themes) | The same commands plus desktop utilities, theme files and application-menu shortcuts |
+
+You can select **Desktop Admin** and **Theme Studio** separately. Both include **Core Admin**. **Virtualization Workstation** is optional and can also be installed on its own.
+
+![RTD Setup component picker](docs/images/components.png)
 
 ## Install
 
@@ -34,7 +38,16 @@ bash ./rtd-me.sh.cmd --plan
 bash ./rtd-me.sh.cmd
 ```
 
-Setup keeps the tools in `/opt/rtd` and remembers your selection for future updates. If you're using SSH (a secure remote terminal), you can also choose the installation type yourself:
+On a desktop, click the components you want, then **Install**. Over SSH, enter numbers separated by commas, press Enter to accept the suggestion, or type `q` to cancel.
+
+To skip Setup questions, use **one** of these commands. The first accepts the suggested selection. The second explicitly includes all four components:
+
+```bash
+bash ./rtd-me.sh.cmd --auto
+bash ./rtd-me.sh.cmd --auto --components all
+```
+
+Setup keeps the RTD tools in `/opt/rtd` and remembers your selection for future updates. Workstation uses its own installer and update cycle. The existing unattended profile commands still work:
 
 ```bash
 bash ./rtd-me.sh.cmd --profile headless --noninteractive
@@ -43,7 +56,7 @@ bash ./rtd-me.sh.cmd --profile desktop --noninteractive
 
 Choose one command. Noninteractive installation registers tools without opening setup menus. The desktop profile downloads themes but does not apply them to every user. Core includes optional GUI frontends even on servers; only desktop and VDI profiles create shortcuts, grouped under **RTD**. See the [installation and recovery guide](docs/GETTING_STARTED.md) for image builds and platform-specific setup.
 
-On a local desktop, Zenity shows a live checklist and progress bar. SSH and headless sessions report progress in the terminal. Closing the progress window leaves installation running.
+The desktop window shows the current step, overall progress and a live log. **Hide** leaves installation running. If a step fails, correct the problem and select **Retry step** to continue where you left off. The terminal offers the same retry without requiring a desktop.
 
 ![RTD Setup showing the completed steps and current download](docs/images/bootstrap.png)
 
@@ -62,6 +75,6 @@ New self-updaters fetch Setup into a temporary directory, then run its installer
 - [Theme Studio guide](https://github.com/vonschutter/RTD-Themes/blob/main/modules/Theme-Studio/README.md) and [screenshot gallery](https://github.com/vonschutter/RTD-Themes/blob/main/GALLERY.md)
 - [Desktop guide](https://github.com/vonschutter/RTD-Desktop-Admin-Tools/blob/main/docs/DESKTOP.md)
 - [VM and template workflows](https://github.com/vonschutter/RTD-Core-Admin-Tools/blob/main/docs/VIRTUAL_MACHINES.md)
-- [Virtualization Workstation](https://github.com/vonschutter/RTD-Virtualization-Workstation) is a separate application. Its local macOS creation action uses the Core launcher.
+- [Virtualization Workstation](https://github.com/vonschutter/RTD-Virtualization-Workstation) installs separately under `/opt/rtd-virtualization-workstation`. Include Core Admin if you want to use its local macOS creation action.
 
 The original complete source remains available at [the pre-split revision](https://github.com/vonschutter/RTD-Setup/tree/eed6875ecda46eea7534f5be710a0be24fca57cf).

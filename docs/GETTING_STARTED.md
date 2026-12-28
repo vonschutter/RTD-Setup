@@ -12,20 +12,44 @@ Use Bash 4.4 or newer on Linux. Check the target with `hostname` and `cat /etc/o
 
 Desktop and VDI installs check the GTK 3 Python bindings and an archive reader supported by the theme tools. If needed, Setup installs the distro packages, tries the GnomeAutoar alternative if bsdtar is unavailable, and checks again before registering the tools. Headless installs do not pull in these graphical dependencies. To repair an older tools-only install, run the current installer with `--repair` and the existing profile.
 
-Theme Studio’s graphical interface uses GTK 4 and Libadwaita. Its launcher checks for missing requirements. Review any installation prompt, then continue with your selection.
+The guided installer and `--auto` check for Python 3.10+, GTK 4 and Libadwaita when installing Theme Studio. The launcher can resolve additional requirements for individual themes later. Desktop Admin without Theme Studio does not install theme packages.
 
 ## Install on Linux
 
-Run `bash rtd-me.sh.cmd --plan` to see the profile and component branches without changing files. Run without `--plan` to install.
+Run `bash rtd-me.sh.cmd` to choose components. On a local desktop, select the cards you want and click **Install**. In the terminal, enter numbers separated by commas, press Enter to accept the suggested selection, or type `q` to cancel. Selection happens before Setup requests administrator access.
 
-On a local X11 or Wayland desktop, the Zenity window checks off each phase as it finishes. The percentage counts completed steps, not downloaded bytes. Closing the window does not cancel setup. After verification the window closes and any interactive configuration menus open separately.
+![Choose RTD components](images/components.png)
 
-Over SSH, without a desktop session, or during unattended installation, progress appears as text. Use `RTD_BOOTSTRAP_NO_GUI=1 bash rtd-me.sh.cmd` to request terminal setup on a desktop. The progress display does not determine which components are installed.
+1. **Core Admin** provides the system tools and shared library. Choose it alone for a terminal-only installation.
+2. **Desktop Admin** adds graphical utilities and includes Core.
+3. **Theme Studio** adds the theme application and assets and includes Core. You don't need the rest of Desktop Admin.
+4. **Virtualization Workstation** installs separately. Choose it alone to leave your current RTD tools untouched, or include it with any combination above.
 
-![Graphical setup progress](images/bootstrap.png)
+**Changing the RTD selection replaces the managed set.** For example, switching from the full desktop to Core and Theme Studio removes the managed Desktop Admin files and shortcuts. Normal updates and repairs remember the new selection. Unchecking Workstation does not uninstall it.
+
+The GTK window highlights the active step, checks off finished steps and shows live command output. The percentage counts completed steps, not downloaded bytes. **Hide** leaves the worker running in the terminal. Zenity is a fallback when the GTK bindings are unavailable. SSH and headless sessions use text. To force the terminal, run `RTD_BOOTSTRAP_NO_GUI=1 bash rtd-me.sh.cmd`.
+
+![RTD Setup checklist, progress bar and installation log](images/bootstrap.png)
+
+### Automation and previews
+
+Use `--auto` to accept the saved RTD selection or the detected profile. Workstation is opt-in. You may still need to authenticate with the operating system. For example:
+
+```bash
+# Preview without installing anything
+bash rtd-me.sh.cmd --auto --components desktop,themes --plan
+# Install Core and Theme Studio, without Desktop Admin
+bash rtd-me.sh.cmd --auto --components themes
+# Install all four
+bash rtd-me.sh.cmd --auto --components all
+```
 
 | Option | Effect |
 | --- | --- |
+| `--auto` | No Setup or OEM questions. Retry failed downloads up to twice, then return an error. |
+| `--components LIST` | Comma-separated `core`, `desktop`, `themes`, `workstation`, or `all`. An explicit list skips the picker. |
+| `--interactive` | Request the picker and retry prompts with other options such as `--root`. Use `--interactive --plan` for a terminal preview. |
+| `--plan` | Print the proposed installation without requesting privileges or fetching components. |
 | `--profile auto` | Preserve the saved profile or detect an installed desktop. The terminal environment alone does not determine the profile. |
 | `--profile headless` | Core only, no graphical session or desktop packages needed for installation. |
 | `--profile desktop` or `--profile vdi` | Include both tool repositories and Themes. Use an explicit profile in guests and chroots. |
@@ -36,8 +60,14 @@ Over SSH, without a desktop session, or during unattended installation, progress
 | `--update` | Fetch the current `main` branch of each selected component without replaying first-login workflows. |
 | `--repair` | Replace modified managed files after you have saved your changes. |
 | `--rollback` | Restore the previous installation and registrations without fetching new repositories. |
-| `--source-dir PATH` | Use local Git repositories named RTD-Core-Admin-Tools, RTD-Desktop-Admin-Tools and RTD-Themes at their local `main` branch tips, regardless of which branch is checked out. A headless install needs only Core. |
+| `--source-dir PATH` | Use selected sibling repositories RTD-Core-Admin-Tools, RTD-Desktop-Admin-Tools and RTD-Themes at their local `main` tips. For Workstation use RTD-Virtualization-Workstation or RTD Virtualization Workstation. |
 | `--root PATH` | Test in a private filesystem root with its own opt, usr and var directories, no sudo, package installation or OEM actions. Not a relocatable boot image. |
+
+The picker installs tools only. To open the original additional configuration menus, run `bash rtd-me.sh.cmd --profile desktop` or `--profile headless` from a terminal. VM and OEM handoffs continue to use full profiles.
+
+### Workstation installation
+
+Setup fetches [Virtualization Workstation](https://github.com/vonschutter/RTD-Virtualization-Workstation) only when selected. It prefers `main`; the separate upstream currently publishes only `master` as its default branch. Setup verifies the branch and runs the project's installer, which manages its own prerequisites, desktop entry and receipt at `/opt/rtd-virtualization-workstation/.rtd-files`. To update just that application, use `bash rtd-me.sh.cmd --auto --components workstation`. RTD self-update and rollback cover the RTD tools, not Workstation or system packages.
 
 ## Confirm installation
 
@@ -72,9 +102,10 @@ You can check how much storage space is left without changing or deleting any fi
 
 ## Recovery
 
+- **Failed step:** read the last log lines, fix the problem and click **Retry step** or type `r` in the terminal. Setup keeps your choices and completed steps. **Stop** returns an error. For unattended runs, check `/var/log/rtd/setup.log` and rerun the command. If only Workstation installation failed after RTD was verified, retry just Workstation.
 - **Old in-place updater:** it may report missing registration code even though it copied the new installer. Run the two migration commands in the [overview](../README.md#upgrading-an-existing-installation). Confirm the profile and retain your previous backup.
 - **Old clean refresh:** the old files may be in a dated folder or ZIP under `/opt/backup`. Check this before proceeding. Save the original, install the new tools and restore only the settings, application data and other local files you need. Do not copy old executable trees over the split release.
-- **Failed download:** correct repository access, missing refs, disk space or DNS and rerun. The selected components must all stage before activation. Do not substitute arbitrary revisions.
+- **Failed download:** check repository access, available disk space and DNS. Setup fetches every selected component before activating RTD. A failed transfer does not replace your current tools.
 - **Failed activation:** rerun the installer to recover an interrupted file transaction. Review any reported local edits or command-name conflicts. An unrelated executable must not be overwritten. Use `rtd-self-update --rollback` or a saved installer with `--rollback` for a previous split update. The previous tree is retained at `/opt/.rtd-previous` until the next successful installation. Back up newer local data before rollback. Packages, accounts and OEM configuration are outside file rollback.
 - **Old ISO or template:** a fixed late command that clones the former monolith cannot discover the new source layout on its own. Regenerate media using a migrated builder. For installed guests, run the installer in the guest; do not modify an active template's backing disk.
 

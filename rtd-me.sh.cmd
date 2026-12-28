@@ -24,17 +24,21 @@ owner=${_GIT_PROFILE:-vonschutter}
 
 usage() {
     cat <<'HELP'
-Usage: bash rtd-me.sh.cmd [--profile auto|headless|desktop|vdi] [--noninteractive]
+Usage: bash rtd-me.sh.cmd [--auto|--interactive|--noninteractive]
+       [--components core,desktop,themes,workstation] [--profile auto|headless|desktop|vdi]
        [--handoff tools-only|oem|template] [--update|--repair|--rollback] [--plan]
        [--source-dir DIRECTORY] [--root DIRECTORY]
-Auto preserves a recorded profile or detects installed desktop sessions.
+No arguments: choose components in the desktop window or terminal.
+--auto uses the saved selection or detects the desktop, without setup questions.
+--interactive also shows the chooser with --root or --source-dir.
+--components accepts a comma-separated selection (or all). Desktop Admin
+and Theme Studio include Core. Workstation is independent and opt-in.
 --root builds an isolated filesystem tree without package or OEM changes.
 --source-dir uses local RTD-* Git repositories instead of GitHub.
 HELP
 }
 
-# A presentation-only observer: closing the window must not interrupt Git,
-# package installation, or the activation transaction.
+# Zenity fallback for desktops without GTK bindings and legacy profile runs.
 viewer_pid=
 viewer_theme=
 viewer_markup=0
@@ -100,25 +104,28 @@ stop_splash() {
     fi
 }
 
-start_splash() {
-    local version
-    local -a desktop=() theme=()
-    command -v zenity >/dev/null || return 1
+desktop_identity() {
     if (( EUID == 0 )) && [[ ${SUDO_UID:-0} != 0 ]]; then
         [[ $SUDO_UID =~ ^[0-9]+$ && ${SUDO_GID:-} =~ ^[0-9]+$ ]] || return 1
         command -v setpriv >/dev/null || return 1
-        desktop=(setpriv --reuid="$SUDO_UID" --regid="$SUDO_GID" --init-groups --reset-env
+        desktop_user=(setpriv --reuid="$SUDO_UID" --regid="$SUDO_GID" --init-groups --reset-env
             env "XDG_RUNTIME_DIR=/run/user/$SUDO_UID" "LANG=${LANG:-C.UTF-8}"
             ${DISPLAY+"DISPLAY=$DISPLAY"} ${WAYLAND_DISPLAY+"WAYLAND_DISPLAY=$WAYLAND_DISPLAY"}
             ${XAUTHORITY+"XAUTHORITY=$XAUTHORITY"} ${DBUS_SESSION_BUS_ADDRESS+"DBUS_SESSION_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS"})
     fi
-    version=$(timeout 3 "${desktop[@]}" zenity --version </dev/null 2>/dev/null) || return 1
+}
+
+start_splash() {
+    local version
+    local -a theme=()
+    command -v zenity >/dev/null || return 1
+    version=$(timeout 3 "${desktop_user[@]}" zenity --version </dev/null 2>/dev/null) || return 1
     [[ $version == 3.* || $version == 4.* ]] || return 1
     if [[ $version == 4.* ]]; then viewer_markup=1; fi
     if prepare_theme "gtk-${version%%.*}.0"; then
         theme=(env "XDG_CONFIG_HOME=$viewer_theme")
     fi
-    exec {viewer_fd}> >(exec "${desktop[@]}" "${theme[@]}" zenity --progress \
+    exec {viewer_fd}> >(exec "${desktop_user[@]}" "${theme[@]}" zenity --progress \
         --title="RTD Power Tools · Setup" --width=440 --no-cancel --auto-close \
         --percentage=0 --text="Preparing installation…" >/dev/null 2>&1)
     viewer_pid=$!
@@ -130,7 +137,11 @@ progress() {
     local index=$1 total=${#steps[@]} i line mark checklist="" percent heading
     percent=$((100 * index / total))
     line="${steps[index]:-Installation complete}"
-    printf '[%3d%%] %s\n' "$percent" "$line"
+    if (( index < total )); then
+        printf '[%3d%%] Step %d of %d: %s\n' "$percent" "$((index + 1))" "$total" "$line"
+    else
+        printf '[100%%] %s\n' "$line"
+    fi
     [[ -n $viewer_pid ]] || return 0
     heading="${profile^} installation   ·   Step $((index + 1)) of $total"
     [[ $profile == vdi ]] && heading="VDI${heading#Vdi}"
@@ -163,46 +174,237 @@ cleanup_install() {
     if (( rc )); then printf 'RTD installation failed (exit %s).\n' "$rc" >&2; fi
 }
 
+# The desktop and terminal pickers both feed this whitelist. The shell never
+# evaluates user input or uses it as a repository name.
+normalize_selection() {
+    local item key
+    local -a items
+    local has_core=0 has_desktop=0 has_themes=0 has_workstation=0
+    key=${1,,}
+    [[ $key != *$'\n'* && $key != ,* && $key != *, && $key != *,,* ]] || return 1
+    IFS=' ,' read -ra items <<< "$key"
+    for item in "${items[@]}"; do
+        case $item in
+            core|1) has_core=1 ;;
+            desktop|2) has_core=1; has_desktop=1 ;;
+            themes|studio|3) has_core=1; has_themes=1 ;;
+            workstation|4) has_workstation=1 ;;
+            all) has_core=1; has_desktop=1; has_themes=1; has_workstation=1 ;;
+            *) return 1 ;;
+        esac
+    done
+    selection=
+    if (( has_core )); then selection=core; fi
+    if (( has_desktop )); then selection+=,desktop; fi
+    if (( has_themes )); then selection+=,themes; fi
+    if (( has_workstation )); then selection+=${selection:+,}workstation; fi
+    [[ -n $selection ]]
+}
+
+selected() { [[ ,$selection, == *,"$1",* ]]; }
+
+choose_terminal() {
+    local answer
+    cat <<'MENU'
+RunTime Data  /  RTD Setup
+Choose what to install
+
+  1  Core Admin                 System maintenance and SSH tools
+  2  Desktop Admin              Graphical tools and app shortcuts
+  3  Theme Studio               Desktop looks, wallpapers and terminal themes
+  4  Virtualization Workstation Manage local and remote virtual machines
+
+Desktop Admin and Theme Studio include Core. Workstation is independent.
+Choosing a new RTD set replaces previously managed components not selected.
+MENU
+    while :; do
+        printf 'Numbers separated by commas, all, or q to cancel [%s]: ' "$defaults"
+        if ! IFS= read -r answer; then
+            echo 'No selection received. Use --auto for unattended installation.' >&2
+            return 2
+        fi
+        case ${answer,,} in q|quit|cancel) return 1 ;; esac
+        if normalize_selection "${answer:-$defaults}"; then return 0; fi
+        echo 'Please select one or more options from 1 to 4.' >&2
+    done
+}
+
+# Zenity remains available on desktops without the Python GTK bindings.
+choose_zenity() {
+    local id result rc=0 chosen
+    local -a rows=()
+    for id in core desktop themes workstation; do
+        chosen=FALSE
+        if [[ ,$defaults, == *,"$id",* ]]; then chosen=TRUE; fi
+        case $id in
+            core) rows+=("$chosen" core "Core Admin" "System and SSH tools") ;;
+            desktop) rows+=("$chosen" desktop "Desktop Admin" "Graphical utilities") ;;
+            themes) rows+=("$chosen" themes "Theme Studio" "Desktop and terminal looks") ;;
+            workstation) rows+=("$chosen" workstation "Virtualization Workstation" "Manage virtual machines") ;;
+        esac
+    done
+    result=$("${desktop_user[@]}" zenity --list --checklist --title='RunTime Data · RTD Setup' \
+        --text='Choose what to install. Desktop Admin and Theme Studio include Core.' \
+        --column=Install --column=ID --column=Component --column=Description --hide-column=2 \
+        --print-column=2 --separator=, --width=620 --height=360 --ok-label=Continue "${rows[@]}") || rc=$?
+    (( rc == 0 )) || return "$rc"
+    [[ -n $result ]] && normalize_selection "$result"
+}
+
+# Run one operation at a time. Never retry a successful activation just
+# because a later, independent Workstation or verification step failed.
+run_step() {
+    local rc answer attempt=1
+    progress "$step"
+    while :; do
+        if "$@" </dev/null; then
+            step=$((step + 1))
+            return 0
+        else
+            rc=$?
+        fi
+        printf 'Failed: %s (exit %d).\n' "${steps[step]}" "$rc" >&2
+        if [[ $1 == install_workstation && -n $tools ]]; then
+            echo 'The selected RTD tools are already installed. Only Workstation needs attention.' >&2
+        fi
+        if (( automatic && attempt < 3 )) && [[ $1 == checkout ]]; then
+            printf 'Retrying download (%d/3)…\n' "$((attempt + 1))"
+            sleep "$attempt"
+        elif (( interactive )); then
+            if (( show_gui )); then
+                stop_splash
+                "${desktop_user[@]}" zenity --question --title='RTD Setup' --ok-label=Retry --cancel-label=Stop \
+                    --text="${steps[step]} failed. Check the terminal output, correct the problem and retry." || return "$rc"
+                start_splash || { stop_splash; show_gui=0; }
+            else
+                printf 'Retry this step? [r/N]\n'
+                IFS= read -r answer || return "$rc"
+                case ${answer,,} in r|retry|y|yes) ;; *) return "$rc" ;; esac
+            fi
+        else
+            if [[ -z $root ]]; then echo 'Review /var/log/rtd/setup.log, correct the error and rerun Setup.' >&2; fi
+            return "$rc"
+        fi
+        attempt=$((attempt + 1))
+        progress "$step"
+    done
+}
+
 checkout() {
-    local component=$1 repo=$2 branch=$3 url directory revision
+    local component=$1 repo=$2 branch=$3 url directory revision refs
+    local -a options=(--quiet)
     directory=$stage/$component
     url="https://github.com/$owner/$repo.git"
-    if [[ -n $sources ]]; then url="$sources/$repo"; fi
+    if [[ -n $sources ]]; then
+        url="$sources/$repo"
+        if [[ $component == workstation && ! -e $url && -d $sources/RTD\ Virtualization\ Workstation ]]; then
+            url="$sources/RTD Virtualization Workstation"
+        fi
+    fi
+    # Workstation is a separate project. Prefer main, but its upstream still
+    # advertises master. Never substitute a tag or another arbitrary branch.
+    if [[ $component == workstation ]]; then
+        refs=$(git ls-remote --symref -- "$url" HEAD refs/heads/main) || return 1
+        if ! grep -q $'\trefs/heads/main$' <<< "$refs" && grep -q $'^ref: refs/heads/master\tHEAD$' <<< "$refs"; then
+            branch=master
+        fi
+    fi
+    if (( interactive )); then options=(--progress); fi
     printf 'Fetching %s (%s)\n' "$repo" "$branch"
-    git clone --quiet --depth 1 --no-local --single-branch --no-tags --branch "$branch" -- "$url" "$directory"
-    # --branch also accepts tags. Require the actual remote branch, even for local mirrors.
-    revision=$(git -C "$directory" rev-parse --verify "refs/remotes/origin/$branch^{commit}")
-    [[ $(git -C "$directory" rev-parse HEAD) == "$revision" ]] || { echo "Branch mismatch: $repo" >&2; return 1; }
+    # This directory belongs only to this attempt, under the private fetch tree.
+    if [[ -e $directory ]]; then rm -r -- "$directory" || return 1; fi
+    git clone "${options[@]}" --depth 1 --no-local --single-branch --no-tags --branch "$branch" \
+        -- "$url" "$directory" || return 1
+    revision=$(git -C "$directory" rev-parse --verify "refs/remotes/origin/$branch^{commit}") || return 1
+    if [[ $(git -C "$directory" rev-parse HEAD) != "$revision" ]] ||
+       ! git -C "$directory" diff-index --quiet "$revision" --; then
+        echo "Checkout verification failed: $repo ($branch)" >&2; return 1
+    fi
     printf '%s: %s\n' "$repo" "$revision"
+    if [[ $component == workstation ]]; then
+        local file
+        for file in install.sh packaging/prerequisites.sh packaging/progress.sh rtd_vw/__main__.py; do
+            [[ -f $directory/$file && ! -L $directory/$file ]] ||
+                { printf 'Incomplete Workstation checkout: %s\n' "$file" >&2; return 1; }
+        done
+    fi
+}
+
+install_workstation() {
+    local app=$root/opt/rtd-virtualization-workstation
+    local menu=$root/usr/local/share/applications
+    # DESTDIR must never redirect an isolated installation to the host.
+    [[ $(realpath -m -- "$app") == "$app" && $(realpath -m -- "$menu") == "$menu" ]] ||
+        { echo 'Refusing a redirected Workstation installation path.' >&2; return 1; }
+    if [[ -d $app && -n $(find "$app" -type l -not -path '*/.venv/*' -print -quit) ]]; then
+        echo "Unexpected symlink in $app. Inspect it before retrying." >&2
+        return 1
+    fi
+    # Use the project's own prerequisite checks, package receipt and menu
+    # installer. Keep its progress in the same log, not a second GUI.
+    env -u DISPLAY -u WAYLAND_DISPLAY TERM=dumb DESTDIR="$root" DEBIAN_FRONTEND=noninteractive \
+        bash "$stage/workstation/install.sh" || return $?
+    [[ -x $app/rtd-workstation && -s $app/.rtd-files && -s $menu/rtd-vw.desktop ]] ||
+        { printf 'Workstation verification failed: %s\n' "$app" >&2; return 1; }
+}
+
+verify_install() {
+    if [[ ! -s $live/.rtd-install.json || ! -s $live/.rtd-profile || $(<"$live/.rtd-profile") != "$profile" ||
+          ! -x $root/usr/local/bin/rtd-self-update ]]; then
+        printf 'RTD registration verification failed: %s\n' "$live" >&2
+        return 1
+    fi
+    if selected desktop && [[ ! -x $root/usr/local/bin/rtd-oem-tweaks ]]; then
+        echo "Desktop Admin registration failed." >&2; return 1
+    fi
+    if selected themes && [[ ! -x $root/usr/local/bin/rtd-theme-studio ]]; then
+        echo "Theme Studio registration failed." >&2; return 1
+    fi
 }
 
 # Check capabilities, not just package names. Theme extraction accepts
 # bsdtar or GnomeAutoar; neither is implied by installing the desktop itself.
 theme_reader_ready() {
-    command -v bsdtar >/dev/null && bsdtar --version >/dev/null 2>&1 ||
-        python3 -I -c 'import gi; gi.require_version("GnomeAutoar", "0.1"); from gi.repository import GnomeAutoar' >/dev/null 2>&1
+    if command -v bsdtar >/dev/null && bsdtar --version >/dev/null 2>&1; then return 0; fi
+    python3 -I -c 'import gi; gi.require_version("GnomeAutoar", "0.1"); from gi.repository import GnomeAutoar' >/dev/null 2>&1
 }
 
 theme_gtk_ready() {
     python3 -I -c 'import gi; gi.require_version("Gtk", "3.0"); from gi.repository import Gtk, GdkPixbuf' >/dev/null 2>&1
 }
 
+studio_ready() {
+    python3 -I -c 'import sys, gi
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+from gi.repository import Gtk, Adw
+sys.exit(sys.version_info < (3, 10))' >/dev/null 2>&1
+}
+
 theme_dependencies() {
     local package
-    local -a readers bindings
+    local -a readers bindings studio
     if command -v apt-get >/dev/null; then
         readers=(libarchive-tools gir1.2-gnomeautoar-0.1)
         bindings=(python3-gi gir1.2-gtk-3.0)
+        studio=(gir1.2-gtk-4.0 gir1.2-adw-1)
     elif command -v zypper >/dev/null; then
         readers=(bsdtar typelib-1_0-GnomeAutoar-0_1)
         bindings=(python3-gobject-Gdk typelib-1_0-Gtk-3_0)
+        studio=(typelib-1_0-Gtk-4_0 typelib-1_0-Adw-1)
     else
         readers=(bsdtar gnome-autoar)
         bindings=(python3-gobject gtk3)
+        studio=(gtk4 libadwaita)
     fi
     if ! theme_gtk_ready; then
         install_packages "${bindings[@]}" || return 1
         theme_gtk_ready || { echo "Check the system Python GTK 3 bindings: ${bindings[*]}" >&2; return 1; }
+    fi
+    # Keep existing VM and OEM handoffs independent of the desktop runtime.
+    if [[ $handoff == tools-only ]] && (( interactive || automatic || ${#requested} )) && ! studio_ready; then
+        install_packages "${studio[@]}" || return 1
+        studio_ready || { echo "Theme Studio needs Python 3.10+, GTK 4 and Libadwaita." >&2; return 1; }
     fi
     theme_reader_ready && return 0
     for package in "${readers[@]}"; do
@@ -229,8 +431,11 @@ dependencies() {
     if (( ! noninteractive )) && [[ $profile == headless ]]; then
         command -v dialog >/dev/null || missing+=(dialog)
     fi
-    if (( ${#missing[@]} )); then install_packages "${missing[@]}"; fi
-    if [[ $profile != headless ]]; then theme_dependencies || return 1; fi
+    if (( ${#missing[@]} )); then install_packages "${missing[@]}" || return 1; fi
+    for pkg in git python3 curl; do
+        command -v "$pkg" >/dev/null || { echo "Missing required command: $pkg" >&2; return 1; }
+    done
+    if selected themes; then theme_dependencies || return 1; fi
     if (( show_gui )) && ! command -v zenity >/dev/null; then
         install_packages zenity || printf 'Zenity unavailable; continuing in the terminal.\n' >&2
     fi
@@ -250,12 +455,343 @@ install_packages() {
     fi
 }
 
+# Keep the download self-contained: the GUI is just an unprivileged
+# supervisor. Package changes and activation always go through Bash.
+setup_window() {
+    local rc=0 image=""
+    if prepare_theme gtk-3.0; then image=$viewer_theme/logo.png; fi
+    python3 -I - "$script" "$image" "$defaults" "$live" "$@" <<'RTD_GTK' || rc=$?
+"""Desktop supervisor for the same installer used in the terminal."""
+import codecs
+import os
+import re
+import subprocess
+import sys
+import gi
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
+
+if not Gtk.init_check()[0]:
+    sys.exit(78)
+script, logo, defaults, live, *args = sys.argv[1:]
+css = Gtk.CssProvider()
+css.load_from_data(b"""
+window {background: #f5f8fc; color: #122e49; font-family: sans-serif; font-size: 14px;}
+#mast, #foot {background: white; padding: 14px 28px;}
+#mast {border-bottom: 1px solid #dfe7ef;}
+#foot {border-top: 1px solid #dfe7ef;}
+#brand {color: #006fbb; font-size: 22px; font-weight: bold;}
+#badge {background: #edf5fd; color: #1763a0; padding: 6px 12px; border-radius: 20px; font-weight: bold; font-size: 12px;}
+#body {padding: 20px 28px;}
+#title {font-size: 24px; font-weight: bold; color: #102d49;}
+#hint {color: #4a6379; font-size: 13px;}
+#name {font-weight: bold; color: #152f48; font-size: 15px;}
+#note {color: #425f78; font-size: 12px;}
+button {background: #fff; color: #334d65; border: 1px solid #ccd9e5; border-radius: 8px; padding: 8px 18px; box-shadow: none; text-shadow: none;}
+button:hover {background: #edf5ff; border-color: #6ea7d7;}
+button:focus {outline: 2px solid #609ee4; outline-offset: 2px;}
+button#go {background: #006ec3; border-color: #006ec3; color: white; font-weight: bold;}
+button#go:hover {background: #045a9d;}
+button#go:disabled {background: #8299ab; border-color: #8299ab;}
+button.card {padding: 11px 15px; border-radius: 11px; border: 1px solid #d2deea; background: white;}
+button.card:checked {background: #edf6ff; border-color: #69a9e3;}
+button.card:hover {border-color: #0075ca; background: #e4f2ff;}
+#symbol {color: #176db6; background: #dceeff; border-radius: 10px; padding: 10px;}
+#tick {color: #0876c7;}
+#idle {color: #8193a6;}
+#done {color: #0c7861;}
+#current {color: #0067bc; font-weight: bold;}
+#error {color: #b13625; font-weight: bold;}
+progressbar trough, progressbar progress {min-height: 10px; border: none; border-radius: 8px;}
+progressbar trough {background: #dce7f1;}
+progressbar progress {background: linear-gradient(to right,#0069c1,#00a6d9);}
+#output, #output text {background: #12283d; color: #e4f3ff; font: 12px monospace;}
+""")
+Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+def box(parent, name="", gap=0, row=False, expand=False):
+    widget = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL if row else Gtk.Orientation.VERTICAL, spacing=gap)
+    widget.set_name(name)
+    parent.pack_start(widget, expand, True, 0)
+    return widget
+
+def label(parent, text, name, expand=False):
+    widget = Gtk.Label(label=text, xalign=0)
+    widget.set_name(name)
+    parent.pack_start(widget, expand, True, 0)
+    return widget
+
+class Setup(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="RTD Setup")
+        self.set_position(Gtk.WindowPosition.CENTER)
+        self.set_default_size(642, -1)
+        self.set_icon_name("system-software-install")
+        self.connect("delete-event", self.close_window)
+        self.connect("key-press-event", self.key)
+        self.child = None
+        self.last_phase = None
+        self.result = 0
+        self.waiting = False
+        self.rows = []
+        self.index = 0
+        self.main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.add(self.main)
+        mast = box(self.main, "mast", row=True)
+        try:
+            art = GdkPixbuf.Pixbuf.new_from_file_at_scale(logo, 306, 204, True)
+            image = Gtk.Image.new_from_pixbuf(art.new_subpixbuf(28, 64, 226, 64))
+            mast.pack_start(image, False, False, 0)
+        except (GLib.Error, TypeError):
+            label(mast, "RunTime Data", "brand")
+        badge = Gtk.Label(label="RTD Setup   /   Linux")
+        badge.set_name("badge")
+        badge.set_valign(Gtk.Align.CENTER)
+        mast.pack_end(badge, False, False, 0)
+        self.body = box(self.main, "body", 8, expand=True)
+        self.title = label(self.body, "Choose what to install", "title")
+        self.hint = label(self.body, "", "hint")
+        self.cards = box(self.body, gap=9)
+        self.cards.set_margin_top(8)
+        self.choices = {}
+        for key, name, detail, icon in (
+            ("core", "Core Admin", "System maintenance, troubleshooting and remote support", "utilities-terminal"),
+            ("desktop", "Desktop Admin", "Graphical utilities and desktop configuration", "video-display"),
+            ("themes", "Theme Studio", "Desktop looks, wallpapers, fonts and terminal prompts", "applications-graphics"),
+            ("workstation", "Virtualization Workstation", "Create and manage local and remote virtual machines", "computer"),
+        ):
+            button = Gtk.ToggleButton()
+            button.set_active(key in defaults.split(","))
+            button.get_style_context().add_class("card")
+            button.get_accessible().set_name(name)
+            content = Gtk.Box(spacing=14)
+            button.add(content)
+            symbol = Gtk.Image.new_from_icon_name(icon + "-symbolic", Gtk.IconSize.LARGE_TOOLBAR)
+            symbol.set_name("symbol")
+            symbol.set_valign(Gtk.Align.CENTER)
+            content.pack_start(symbol, False, False, 0)
+            info = box(content, gap=3, expand=True)
+            label(info, name, "name")
+            label(info, detail, "hint")
+            tick = Gtk.Image()
+            content.pack_end(tick, False, False, 0)
+            self.cards.add(button)
+            self.choices[key] = (button, tick)
+            button.connect("toggled", self.update_selection)
+        self.note = label(self.body, "Desktop Admin and Theme Studio include Core. Workstation installs separately.", "note")
+        self.note.set_margin_top(6)
+        self.foot = box(self.main, "foot", 10, True)
+        self.status = label(self.foot, "", "hint", True)
+        self.cancel = Gtk.Button(label="Cancel")
+        self.cancel.connect("clicked", self.close_window)
+        self.foot.add(self.cancel)
+        self.go = Gtk.Button(label="Install")
+        self.go.set_name("go")
+        self.go.connect("clicked", self.start)
+        self.foot.add(self.go)
+        self.update_selection()
+        self.show_all()
+
+    def update_selection(self, changed=None):
+        core = self.choices["core"][0]
+        if changed == core and not core.get_active():
+            for key in ("desktop", "themes"):
+                self.choices[key][0].set_active(False)
+        elif changed is not None and changed.get_active() and changed in (self.choices["desktop"][0], self.choices["themes"][0]):
+            core.set_active(True)
+        self.parts = []
+        for key, (button, tick) in self.choices.items():
+            active = button.get_active()
+            if active:
+                self.parts.append(key)
+            tick.set_from_icon_name("object-select-symbolic" if active else "list-add-symbolic", Gtk.IconSize.LARGE_TOOLBAR)
+            tick.set_name("tick" if active else "idle")
+        self.go.set_sensitive(bool(self.parts))
+        self.status.set_text(f"{len(self.parts)} of 4 selected")
+        removed = set(defaults.split(",")) - set(self.parts)
+        if "core" in self.parts and removed and os.path.isfile(os.path.join(live, ".rtd-install.json")):
+            self.hint.set_text("Unselected RTD components will be removed. Workstation is independent.")
+        else:
+            self.hint.set_text("Select the tools you want on this computer.")
+
+    def key(self, widget, event):
+        if event.keyval == Gdk.KEY_Escape:
+            return self.close_window()
+        return False
+
+    def close_window(self, *_):
+        if self.child is not None:
+            self.hide()
+            if self.waiting:
+                self.reply(b"n\n")
+        else:
+            Gtk.main_quit()
+        return True
+
+    def reply(self, answer):
+        self.waiting = False
+        try:
+            self.child.stdin.write(answer)
+            self.child.stdin.flush()
+        except BrokenPipeError:
+            pass
+
+    def start(self, *_):
+        if self.child is not None:
+            if self.waiting:
+                self.go.hide()
+                self.cancel.set_label("Hide")
+                self.reply(b"r\n")
+            return
+        if not hasattr(self, "bar"):
+            self.cards.destroy()
+            self.note.destroy()
+            self.bar = Gtk.ProgressBar()
+            self.bar.set_margin_top(6)
+            self.body.add(self.bar)
+            self.list = box(self.body, gap=6)
+            self.list.set_margin_top(6)
+            heading = label(self.body, "Installation log", "name")
+            heading.set_margin_top(8)
+            scroll = Gtk.ScrolledWindow()
+            scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+            scroll.set_min_content_height(146)
+            self.body.pack_start(scroll, True, True, 0)
+            self.log = Gtk.TextView(editable=False, cursor_visible=False, wrap_mode=Gtk.WrapMode.WORD_CHAR,
+                                    left_margin=12, right_margin=12, top_margin=9, bottom_margin=9)
+            self.log.set_name("output")
+            scroll.add(self.log)
+            # Follow new lines immediately, including the error above Retry.
+            scroll.get_vadjustment().connect("changed", lambda a: a.set_value(a.get_upper() - a.get_page_size()))
+            self.body.show_all()
+        self.title.set_text("Preparing installation")
+        self.hint.set_text("Confirm administrator access if asked. Check the terminal for a password prompt.")
+        self.go.hide()
+        self.cancel.set_label("Hide")
+        self.status.set_text("Starting…")
+        self.decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+        self.partial = ""
+        command = ["bash", script, *args, "--components", ",".join(self.parts)]
+        if "--interactive" not in args:
+            command.append("--interactive")
+        try:
+            self.child = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                          stderr=subprocess.STDOUT, env=dict(os.environ, RTD_BOOTSTRAP_NO_GUI="1",
+                                                                            RTD_SETUP_STREAM="1"))
+        except OSError as error:
+            self.result = 1
+            self.line(str(error))
+            self.failure()
+            self.cancel.set_label("Close")
+            self.go.set_label("Try again")
+            self.go.show()
+            return
+        GLib.io_add_watch(self.child.stdout, GLib.IO_IN | GLib.IO_HUP | GLib.IO_ERR, self.receive)
+
+    def receive(self, channel, condition):
+        data = os.read(channel.fileno(), 16384)
+        if data:
+            # Git redraws progress with CR, while the installer uses LF.
+            lines = re.split(r"[\r\n]", self.partial + self.decoder.decode(data))
+            self.partial = lines.pop()
+            for line in lines:
+                if line:
+                    self.line(line)
+            return True
+        if self.partial:
+            self.line(self.partial)
+        self.result = self.child.wait()
+        self.child = None
+        self.waiting = False
+        if not self.get_visible():
+            Gtk.main_quit()
+            return False
+        self.cancel.set_label("Close")
+        if self.result:
+            self.failure()
+            if not self.rows:
+                self.go.set_label("Try again")
+                self.go.show()
+        else:
+            self.title.set_text("Installation complete")
+            self.hint.set_text("Your selected tools are ready.")
+            self.status.set_text("100%   ·   Finished")
+            self.cancel.set_label("Done")
+        return False
+
+    def failure(self):
+        self.title.set_text("Installation paused" if self.waiting else "Installation stopped")
+        self.hint.set_text("Check the log below and correct the problem before retrying.")
+        self.status.set_text(f"Step {self.index + 1} failed" if self.rows else "Could not start")
+        if self.index < len(self.rows):
+            row, name = self.rows[self.index]
+            row.set_name("error")
+            row.set_text("✕    " + name)
+
+    def line(self, line):
+        if line.startswith("RTD_STEPS:"):
+            self.rows = [(label(self.list, name, "idle"), name) for name in line[10:].split("|")]
+            self.list.show_all()
+            return
+        if line == "Retry this step? [r/N]":
+            self.waiting = True
+            self.failure()
+            if not self.get_visible():
+                self.reply(b"n\n")
+                return
+            self.cancel.set_label("Stop")
+            self.go.set_label("Retry step")
+            self.go.show()
+            return
+        try:
+            print(line, flush=True)
+        except BrokenPipeError:
+            # A closed terminal must not interrupt an active installation.
+            sys.stdout = open(os.devnull, "w")
+        match = re.match(r"^\[\s*(\d+)%\] (?:Step \d+ of \d+: )?(.*)$", line)
+        if match and self.rows:
+            percent, current = match.groups()
+            names = [name for row, name in self.rows]
+            if current in names or current == "Installation complete":
+                self.index = names.index(current) if current in names else len(names)
+                self.bar.set_fraction(int(percent) / 100)
+                self.title.set_text("Installing your tools")
+                self.hint.set_text(current)
+                self.status.set_text(f"{percent}%   ·   Step {min(self.index + 1, len(names))} of {len(names)}")
+                for i, (row, name) in enumerate(self.rows):
+                    style, mark = (("done", "✓") if i < self.index else
+                                   ("current", "▶") if i == self.index else ("idle", "○"))
+                    row.set_name(style)
+                    row.set_text(mark + "    " + name)
+        if line.startswith(("RTD_STEP:", "Cloning into ")):
+            return
+        buf = self.log.get_buffer()
+        # Git uses carriage returns to update one line per transfer phase.
+        phase = re.match(r"^(?:remote: )?([A-Za-z ]+):\s+\d+%", line)
+        if phase and phase[1] == self.last_phase:
+            buf.delete(buf.get_iter_at_line(buf.get_line_count() - 2), buf.get_end_iter())
+        self.last_phase = phase[1] if phase else None
+        buf.insert(buf.get_end_iter(), line[:1000] + "\n")
+        if buf.get_line_count() > 300:
+            buf.delete(buf.get_start_iter(), buf.get_iter_at_line(50))
+
+app = Setup()
+Gtk.main()
+sys.exit(app.result)
+RTD_GTK
+    stop_splash
+    return "$rc"
+}
+
 linux_install() {
     local root="" sources="" profile=auto handoff=tools-only mode=install noninteractive=0 plan=0
-    local script live state arg show_gui=0 defer_splash=0
-    local -a steps=("Check system requirements" "Download Core administration tools")
-    local -a original=("$@") flags=()
+    local script live state arg show_gui=0 defer_splash=0 step=0 automatic=0 interactive=0
+    local requested="" selection="" defaults="" tools="" saved="" gui=0 rc=0
+    local -a steps=("Check system requirements") original=("$@") flags=() desktop_user=()
     script=$(readlink -f -- "$0")
+    if (( $# == 0 )); then interactive=1; fi
     while (( $# )); do
         arg=$1; shift
         case $arg in
@@ -263,6 +799,9 @@ linux_install() {
             --root) root=$(realpath -m -- "${1:?missing target}"); shift
                 [[ $root != / ]] || { echo 'Do not use --root for a live installation.' >&2; return 2; } ;;
             --source-dir) sources=$(realpath -e -- "${1:?missing directory}"); shift ;;
+            --auto) automatic=1; noninteractive=1 ;;
+            --interactive) interactive=1 ;;
+            --components) requested=${1:?missing component list}; shift ;;
             --noninteractive) noninteractive=1 ;;
             --handoff) handoff=${1:?missing handoff}; shift; noninteractive=1 ;;
             --update|--repair|--rollback)
@@ -272,11 +811,25 @@ linux_install() {
             *) usage >&2; return 2 ;;
         esac
     done
+    case $profile in auto|headless|desktop|vdi) ;; *) usage >&2; return 2 ;; esac
+    case $handoff in tools-only|oem|template) ;; *) usage >&2; return 2 ;; esac
+    if (( interactive && noninteractive )) ||
+       [[ $handoff != tools-only && ( $mode != install || -n $root || -n $requested ) ]] ||
+       [[ $mode == rollback && -n $requested ]]; then usage >&2; return 2; fi
     live=$root/opt/rtd
     state=$root/var/lib/rtd
+    local requested_profile=$profile
     if [[ $profile == auto ]]; then
         if [[ -s $live/.rtd-profile ]]; then
             profile=$(<"$live/.rtd-profile")
+            if [[ -s $live/.rtd-components && $handoff == tools-only && $mode != rollback ]]; then
+                saved=$(<"$live/.rtd-components")
+                case "$profile:$saved" in
+                    headless:core|desktop:core,desktop|desktop:core,themes|desktop:core,desktop,themes|\
+                    vdi:core,desktop|vdi:core,themes|vdi:core,desktop,themes) ;;
+                    *) echo "Invalid saved components. Specify --profile explicitly." >&2; return 2 ;;
+                esac
+            fi
         elif { [[ -z $root ]] && desktop_session; } ||
              compgen -G "$root/usr/share/wayland-sessions/*.desktop" >/dev/null ||
              compgen -G "$root/usr/share/xsessions/*.desktop" >/dev/null; then
@@ -284,27 +837,83 @@ linux_install() {
         else profile=headless
         fi
     fi
-    case $profile in headless|desktop|vdi) ;; *) usage >&2; return 2 ;; esac
-    case $handoff in tools-only|oem|template) ;; *) usage >&2; return 2 ;; esac
-    if [[ $handoff != tools-only && ( $mode != install || -n $root ) ]]; then usage >&2; return 2; fi
+    case $profile in
+        headless) defaults=core ;;
+        desktop|vdi) defaults=${saved:-core,desktop,themes} ;;
+        *) usage >&2; return 2 ;;
+    esac
     if [[ $profile == headless && $handoff == template ]]; then echo "Use the OEM server handoff for headless builds" >&2; return 2; fi
-    if [[ -n $root ]]; then noninteractive=1; fi
-    printf 'RTD %s: %s (%s, %s)\n' "$mode" "$live" "$profile" "$handoff"
+    if [[ ${RTD_BOOTSTRAP_NO_GUI:-0} != 1 ]] && desktop_session; then
+        gui=1
+        desktop_identity || gui=0
+    fi
+
+    if [[ -n $requested ]]; then
+        normalize_selection "$requested" || { echo 'Invalid component selection.' >&2; usage >&2; return 2; }
+    elif (( interactive )); then
+        # The unprivileged window owns selection and supervises this same
+        # script with explicit components. No sudo or changes until Install.
+        if (( gui && ! plan && EUID != 0 )) && theme_gtk_ready; then
+            setup_window "${original[@]}" || rc=$?
+            if (( rc != 78 )); then return "$rc"; fi
+            echo 'GTK display unavailable; trying the fallback picker.' >&2
+        fi
+        if (( gui && ! plan )) && command -v zenity >/dev/null; then
+            rc=0
+            choose_zenity || rc=$?
+            if (( rc == 1 )); then echo 'Installation cancelled.'; return 0; fi
+            if (( rc != 0 )); then gui=0; fi
+        fi
+        if [[ -z $selection ]]; then
+            rc=0
+            choose_terminal || rc=$?
+            if (( rc == 1 )); then echo 'Installation cancelled.'; return 0; fi
+            if (( rc != 0 )); then return "$rc"; fi
+        fi
+        if (( ! ${#original[@]} )); then original+=(--interactive); fi
+        original+=(--components "$selection")
+    else
+        selection=$defaults
+    fi
+
+    tools=${selection%,workstation}
+    if [[ $tools == workstation ]]; then tools=""; fi
+    if [[ -n $requested || $interactive == 1 ]]; then
+        if [[ $tools == core ]]; then
+            profile=headless
+        elif [[ $profile != vdi ]]; then
+            profile=desktop
+        fi
+        if [[ $requested_profile != auto && $requested_profile != "$profile" && $interactive == 0 ]]; then
+            echo 'Selected components conflict with --profile.' >&2; return 2
+        fi
+    fi
+    # A custom set may lack the bundle manager or theme assets used by
+    # the legacy OEM menus. Only explicit full profiles enter those menus.
+    if [[ -n $root || -n $requested || $interactive == 1 || $tools == core,desktop || $tools == core,themes ]]; then
+        noninteractive=1
+    fi
+    if [[ -n $tools ]]; then printf 'RTD %s: %s (%s, %s)\n' "$mode" "$live" "$profile" "$handoff"; fi
+    if selected workstation; then printf 'Workstation: %s/opt/rtd-virtualization-workstation\n' "$root"; fi
     if (( plan )); then
         if [[ $mode != rollback ]]; then
-            echo "RTD-Core-Admin-Tools $core_rev"
-            if [[ $profile != headless ]]; then
-                echo "RTD-Desktop-Admin-Tools $desktop_rev"
-                echo "RTD-Themes $themes_rev"
-            fi
+            if selected core; then echo "RTD-Core-Admin-Tools $core_rev"; fi
+            if selected desktop; then echo "RTD-Desktop-Admin-Tools $desktop_rev"; fi
+            if selected themes; then echo "RTD-Themes $themes_rev"; fi
+            if selected workstation; then echo "RTD-Virtualization-Workstation (main or upstream default)"; fi
         fi
         return 0
     fi
     if [[ -z $root && $EUID != 0 ]]; then
-        sudo --preserve-env=DISPLAY,WAYLAND_DISPLAY,XAUTHORITY,XDG_RUNTIME_DIR,DBUS_SESSION_BUS_ADDRESS,XDG_CURRENT_DESKTOP,DESKTOP_SESSION,XDG_SESSION_TYPE,SSH_CONNECTION,SSH_TTY,RTD_BOOTSTRAP_NO_GUI,_GIT_PROFILE -H bash "$script" "${original[@]}" || return $?
+        if [[ ${RTD_SETUP_STREAM:-0} == 1 ]] && ! { : </dev/tty; } 2>/dev/null && command -v pkexec >/dev/null; then
+            # Polkit starts in a different directory and clears the environment.
+            if [[ -n $sources ]]; then original+=(--source-dir "$sources"); fi
+            pkexec /bin/bash "$script" "${original[@]}" || return $?
+        else
+            sudo --preserve-env=DISPLAY,WAYLAND_DISPLAY,XAUTHORITY,XDG_RUNTIME_DIR,DBUS_SESSION_BUS_ADDRESS,XDG_CURRENT_DESKTOP,DESKTOP_SESSION,XDG_SESSION_TYPE,SSH_CONNECTION,SSH_TTY,RTD_BOOTSTRAP_NO_GUI,RTD_SETUP_STREAM,_GIT_PROFILE -H bash "$script" "${original[@]}" || return $?
+        fi
         # GNOME stores its app grid in the user's session, never in root's.
-        # Other accounts and unattended desktop installs get the login hook.
-        if [[ $mode != rollback && $profile != headless && -f $live/core/rtd-app-folder.py ]] && desktop_session; then
+        if [[ -n $tools && $mode != rollback && $profile != headless && -f $live/core/rtd-app-folder.py ]] && desktop_session; then
             python3 -I "$live/core/rtd-app-folder.py" || printf 'RTD folder setup deferred until login.\n' >&2
         fi
         return 0
@@ -322,12 +931,16 @@ linux_install() {
         python3 -I "$engine" --root "${root:-/}" --rollback
         return
     fi
-    if [[ $profile != headless ]]; then
-        steps+=("Download desktop applications" "Download themes and wallpapers")
-    fi
-    steps+=("Install and register tools" "Verify installation")
+
+    if selected core; then steps+=("Download Core Admin"); fi
+    if selected desktop; then steps+=("Download Desktop Admin"); fi
+    if selected themes; then steps+=("Download Theme Studio and themes"); fi
+    if selected workstation; then steps+=("Download Virtualization Workstation"); fi
+    if [[ -n $tools ]]; then steps+=("Install and register RTD tools" "Verify installation"); fi
+    if selected workstation; then steps+=("Install and verify Workstation"); fi
+    if [[ $handoff != tools-only ]]; then steps+=("Configure $handoff handoff"); fi
     trap cleanup_install EXIT
-    if (( ! noninteractive )) && [[ $profile != headless && ${RTD_BOOTSTRAP_NO_GUI:-0} != 1 ]] && desktop_session; then
+    if (( gui && (interactive || ! noninteractive) )) && [[ $profile != headless || $interactive == 1 ]]; then
         show_gui=1
         if command -v zenity >/dev/null && command -v curl >/dev/null; then
             start_splash || { stop_splash; show_gui=0; }
@@ -335,54 +948,50 @@ linux_install() {
             defer_splash=1
         fi
     fi
-    progress 0
+    if (( interactive )) && [[ ${RTD_SETUP_STREAM:-0} == 1 || ( -n ${PKEXEC_UID:-} && ! -t 0 ) ]]; then
+        (IFS='|'; printf 'RTD_STEPS:%s\n' "${steps[*]}")
+    fi
     printf 'RTD_STEP:admin:done\n'
-    if [[ -z $root ]]; then dependencies; fi
+    run_step prepare_target
     printf 'RTD_STEP:deps:done\n'
     if (( defer_splash )); then
         start_splash || { stop_splash; show_gui=0; }
     fi
-    stage=$(mktemp -d "$root/opt/.rtd-fetch.XXXXXXXX")
-    progress 1
-    checkout core RTD-Core-Admin-Tools "$core_rev"
-    if [[ $profile != headless ]]; then
-        progress 2
-        checkout desktop RTD-Desktop-Admin-Tools "$desktop_rev"
-        progress 3
-        checkout themes RTD-Themes "$themes_rev"
-    fi
+    if selected core; then run_step checkout core RTD-Core-Admin-Tools "$core_rev"; fi
+    if selected desktop; then run_step checkout desktop RTD-Desktop-Admin-Tools "$desktop_rev"; fi
+    if selected themes; then run_step checkout themes RTD-Themes "$themes_rev"; fi
+    if selected workstation; then run_step checkout workstation RTD-Virtualization-Workstation main; fi
     printf 'RTD_STEP:clone:done\n'
-    progress "$((${#steps[@]} - 2))"
-    cp -- "$script" "$stage/rtd-me.sh.cmd"
-    if [[ $mode == repair ]]; then flags+=(--repair); fi
-    local -a install=(python3 -I "$stage/core/core/rtd_install.py" --root "${root:-/}" --profile "$profile"
-        --stage "$stage" --installer "$stage/rtd-me.sh.cmd" "${flags[@]}")
-    "${install[@]}"
-    progress "$((${#steps[@]} - 1))"
-    if [[ ! -s $live/.rtd-install.json || $(<"$live/.rtd-profile") != "$profile" ||
-          ! -x $root/usr/local/bin/rtd-self-update ]]; then
-        printf 'RTD registration verification failed: %s\n' "$live" >&2
-        return 1
+    if [[ -n $tools ]]; then
+        if [[ $mode == repair ]]; then flags+=(--repair); fi
+        if [[ $tools == core,desktop || $tools == core,themes ]]; then flags+=(--components "$tools"); fi
+        run_step python3 -I "$stage/core/core/rtd_install.py" --root "${root:-/}" --profile "$profile" \
+            --stage "$stage" --installer "$stage/rtd-me.sh.cmd" "${flags[@]}"
+        run_step verify_install
     fi
-    # Release the progress window before the interactive OEM menus take over.
-    if (( show_gui )); then
-        progress "${#steps[@]}"
-        stop_splash
+    if selected workstation; then
+        run_step install_workstation
     fi
     printf 'RTD_STEP:stage2:start\n'
-    if [[ -z $root ]]; then
+    if [[ -z $root && -n $tools ]]; then
         rm -f -- "$state/components-ready"
         if [[ $handoff != tools-only ]]; then
-            bash "$live/core/rtd-oem-enable-config.sh" "$profile" "$handoff"
+            run_step bash "$live/core/rtd-oem-enable-config.sh" "$profile" "$handoff"
         elif (( ! noninteractive )) && [[ -t 0 ]]; then
-            if (( ! show_gui )); then unset DISPLAY WAYLAND_DISPLAY; fi
+            if (( show_gui )); then stop_splash; else unset DISPLAY WAYLAND_DISPLAY; fi
             RTD_PROFILE=$profile bash "$live/core/rtd-oem-linux-config.sh"
         fi
         mkdir -p "$state"
         printf '%s\n' "$profile" > "$state/components-ready"
     fi
     printf 'RTD_STEP:complete:done\n'
-    if (( ! show_gui )); then progress "${#steps[@]}"; fi
+    progress "${#steps[@]}"
+}
+
+prepare_target() {
+    if [[ -z $root ]]; then dependencies || return 1; fi
+    if [[ -z $stage ]]; then stage=$(mktemp -d "$root/opt/.rtd-fetch.XXXXXXXX") || return 1; fi
+    cp -- "$script" "$stage/rtd-me.sh.cmd"
 }
 
 if [[ ${1:-} == --help || ${1:-} == -h ]]; then usage; exit 0; fi
@@ -392,6 +1001,8 @@ if [[ $OSTYPE == darwin* ]]; then
     worker=$(mktemp)
     trap 'rm -f -- "$worker"' EXIT
     curl -fsSL "$base/core/rtd-oem-macos-config.sh" -o "$worker"
+    # The native macOS worker already uses unattended defaults.
+    if [[ ${1:-} == --auto ]]; then shift; fi
     RTD_MACOS_SETUP_RAW_URL="$base" bash "$worker" "$@"
     exit $?
 fi
