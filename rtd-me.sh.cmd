@@ -21,7 +21,7 @@ GOTO :CMDSCRIPT
 #:: Usage:        Start as the user; review --plan before privileged changes.
 #:: Examples:     bash rtd-me.sh.cmd --components core,themes --plan
 #::               bash rtd-me.sh.cmd --auto --templates  (also link the shared templates)
-#::               bash rtd-me.sh.cmd --noninteractive --profile headless
+#::               bash rtd-me.sh.cmd --auto --components core --profile headless --handoff oem
 #:: Dependencies: Bash, Git, curl, Python 3 and the selected component installers.
 # Check the source at top level: inside a function Bash can report "bash"
 # for stdin. The GUI, privilege handoff and installed copy need a real file.
@@ -89,7 +89,7 @@ No arguments: choose components in the desktop window or terminal.
 --auto uses the saved selection or detects the desktop, without setup questions.
 --interactive also shows the chooser with --root or --source-dir.
 --components accepts a comma-separated selection (or all). Desktop Admin
-and Theme Studio include Core. Workstation is independent and opt-in.
+and Theme Studio Plus! include Core. Workstation is independent and opt-in.
 --templates adds shared document templates to the saved or requested set.
 The templates component includes Core, not the other desktop applications.
 --root builds an isolated filesystem tree without package or OEM changes.
@@ -280,11 +280,11 @@ Choose what to install
 
   1  Core Admin                 System maintenance and SSH tools
   2  Desktop Admin              Graphical tools and app shortcuts
-  3  Theme Studio               Wallpapers, build tools and GNOME extensions
+  3  Theme Studio Plus!               Wallpapers, build tools and GNOME extensions
   4  Virtualization Workstation Manage local and remote virtual machines
   5  Document Templates         Shared RTD files in your Templates folder
 
-Desktop Admin, Theme Studio and Templates include Core. Workstation is independent.
+Desktop Admin, Theme Studio Plus! and Templates include Core. Workstation is independent.
 Choosing a new RTD set replaces previously managed components not selected.
 MENU
     while :; do
@@ -309,13 +309,13 @@ choose_zenity() {
         case $id in
             core) rows+=("$chosen" core "Core Admin" "System and SSH tools") ;;
             desktop) rows+=("$chosen" desktop "Desktop Admin" "Graphical utilities") ;;
-            themes) rows+=("$chosen" themes "Theme Studio" "Desktop and terminal looks") ;;
+            themes) rows+=("$chosen" themes "Theme Studio Plus!" "Desktop and terminal looks") ;;
             workstation) rows+=("$chosen" workstation "Virtualization Workstation" "Manage virtual machines") ;;
             templates) rows+=("$chosen" templates "Document Templates" "Shared templates for every account") ;;
         esac
     done
     result=$("${desktop_user[@]}" zenity --list --checklist --title='RunTime Data · RTD Setup' \
-        --text='Choose what to install. Desktop Admin, Theme Studio and Templates include Core.' \
+        --text='Choose what to install. Desktop Admin, Theme Studio Plus! and Templates include Core.' \
         --column=Install --column=ID --column=Component --column=Description --hide-column=2 \
         --print-column=2 --separator=, --width=620 --height=360 --ok-label=Continue "${rows[@]}") || rc=$?
     (( rc == 0 )) || return "$rc"
@@ -658,7 +658,7 @@ class Setup(Gtk.Window):
         for key, name, detail, icon in (
             ("core", "Core Admin", "System maintenance, troubleshooting and remote support", "utilities-terminal"),
             ("desktop", "Desktop Admin", "Graphical utilities and desktop configuration", "video-display"),
-            ("themes", "Theme Studio", "Wallpapers, build tools and compatible GNOME Shell extensions", "applications-graphics"),
+            ("themes", "Theme Studio Plus!", "Wallpapers, build tools and compatible GNOME Shell extensions", "applications-graphics"),
             ("workstation", "Virtualization Workstation", "Create and manage local and remote virtual machines", "computer"),
             ("templates", "Document Templates", "Shared RTD documents in your Templates folder", "folder-templates"),
         ):
@@ -680,7 +680,7 @@ class Setup(Gtk.Window):
             self.cards.add(button)
             self.choices[key] = (button, tick)
             button.connect("toggled", self.update_selection)
-        self.note = label(self.body, "Desktop Admin, Theme Studio and Templates include Core. Workstation is separate.", "note")
+        self.note = label(self.body, "Desktop Admin, Theme Studio Plus! and Templates include Core. Workstation is separate.", "note")
         self.note.set_margin_top(6)
         self.foot = box(self.main, "foot", 10, True)
         self.status = label(self.foot, "", "hint", True)
@@ -966,7 +966,7 @@ linux_install() {
     case $profile in auto|headless|desktop|vdi) ;; *) usage >&2; return 2 ;; esac
     case $handoff in tools-only|oem|template) ;; *) usage >&2; return 2 ;; esac
     if (( interactive && noninteractive )) ||
-       [[ $handoff != tools-only && ( $mode != install || -n $root || -n $requested ) ]] ||
+       [[ $handoff != tools-only && ( $mode != install || ( -n $root && $plan == 0 ) ) ]] ||
        [[ $mode == rollback && ( -n $requested || $add_templates == 1 ) ]]; then usage >&2; return 2; fi
     live=$root/opt/rtd
     state=$root/var/lib/rtd
@@ -1057,6 +1057,14 @@ linux_install() {
             echo 'Selected components conflict with --profile.' >&2; return 2
         fi
     fi
+    # Unattended media supplies both the profile and its explicit components.
+    # Do not schedule a desktop finalizer without its desktop and theme assets.
+    if [[ $handoff != tools-only ]]; then
+        case "$profile:${tools%,templates}:$handoff" in
+            headless:core:oem|desktop:core,desktop,themes:*|vdi:core,desktop,themes:*) ;;
+            *) echo 'OEM handoff requires Core for a server or Core, Desktop and Themes for a desktop.' >&2; return 2 ;;
+        esac
+    fi
     # A custom set may lack the bundle manager or theme assets used by
     # the legacy OEM menus. Only explicit full profiles enter those menus.
     if [[ -n $root || -n $requested || $interactive == 1 || $tools == *,templates ||
@@ -1103,7 +1111,7 @@ linux_install() {
 
     if selected core; then steps+=("Download Core Admin"); fi
     if selected desktop; then steps+=("Download Desktop Admin"); fi
-    if selected themes; then steps+=("Download Theme Studio and themes"); fi
+    if selected themes; then steps+=("Download Theme Studio Plus! and themes"); fi
     if selected templates; then steps+=("Download document templates"); fi
     if selected workstation; then steps+=("Download Virtualization Workstation"); fi
     if [[ -n $tools ]]; then steps+=("Prepare selected components, install and register RTD tools" "Verify installation"); fi

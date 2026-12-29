@@ -12,7 +12,7 @@ Use Bash 4.4 or newer on Linux. Check the target with `hostname` and `cat /etc/o
 
 Setup checks GTK 3 for its own optional picker. When you select Themes, its installer tries local archive readers before requesting another one and retrying. It stages the 40 icon variants and 87 wallpapers before Core activates the installation. Allow room for the previous tree as well as the new checkout and extracted artwork. To repair an older tools-only install, run the current installer with `--repair` and the existing profile.
 
-All live Linux installations that include Theme Studio check Python 3.10+, GTK 4, Libadwaita, SVG loading, Bubblewrap, font tools, Sass, GLib compilers and XML tools. On a GNOME host, the Themes installer also prepares User Themes, Dash to Panel and Dash to Dock. It checks existing copies, tries distribution packages, then requests a version-matched release from extensions.gnome.org if needed. No GNOME desktop is installed on other desktops. Headless, Desktop Admin without Themes, plan-only and isolated test installs skip host provisioning. A test root still needs a local archive reader.
+All live Linux installations that include Theme Studio Plus! check Python 3.10+, GTK 4, Libadwaita, SVG loading, Bubblewrap, font tools, Sass, GLib compilers and XML tools. On a GNOME host, the Themes installer also prepares User Themes, Dash to Panel and Dash to Dock. It checks existing copies, tries distribution packages, then requests a version-matched release from extensions.gnome.org if needed. No GNOME desktop is installed on other desktops. Headless, Desktop Admin without Themes, plan-only and isolated test installs skip host provisioning. A test root still needs a local archive reader.
 
 ## Install on Linux
 
@@ -24,11 +24,11 @@ The GTK installer starts full screen. Press **Esc** to switch to a window, for e
 
 1. **Core Admin** provides the system tools and shared library. Choose it alone for a terminal-only installation.
 2. **Desktop Admin** adds graphical utilities and includes Core.
-3. **Theme Studio** adds the theme application and assets and includes Core. You don't need the rest of Desktop Admin.
+3. **Theme Studio Plus!** adds the theme application and assets and includes Core. You don't need the rest of Desktop Admin.
 4. **Virtualization Workstation** installs separately. Choose it alone to leave your current RTD tools untouched, or include it with any combination above.
-5. **Document Templates** adds the shared template collection and includes Core. It does not require Desktop Admin or Theme Studio.
+5. **Document Templates** adds the shared template collection and includes Core. It does not require Desktop Admin or Theme Studio Plus!
 
-**Changing the RTD selection replaces the managed set.** For example, switching from the full desktop to Core and Theme Studio removes the managed Desktop Admin files and shortcuts. Normal updates and repairs remember the new selection. Unchecking Workstation does not uninstall it.
+**Changing the RTD selection replaces the managed set.** For example, switching from the full desktop to Core and Theme Studio Plus! removes the managed Desktop Admin files and shortcuts. Normal updates and repairs remember the new selection. Unchecking Workstation does not uninstall it.
 
 The GTK window highlights the active step, checks off finished steps and shows live command output. The percentage counts completed steps, not downloaded bytes. **Hide** leaves the worker running in the terminal. Zenity is a fallback when the GTK bindings are unavailable. SSH and headless sessions use text. To force the terminal, run `RTD_BOOTSTRAP_NO_GUI=1 bash rtd-me.sh.cmd`.
 
@@ -41,7 +41,7 @@ Use `--auto` to accept the saved RTD selection or the detected profile. Workstat
 ```bash
 # Preview without installing anything
 bash rtd-me.sh.cmd --auto --components desktop,themes --plan
-# Install Core and Theme Studio, without Desktop Admin
+# Install Core and Theme Studio Plus!, without Desktop Admin
 bash rtd-me.sh.cmd --auto --components themes
 # Add templates to the saved selection or the default profile
 bash rtd-me.sh.cmd --auto --templates
@@ -69,7 +69,19 @@ bash rtd-me.sh.cmd --auto --components all
 | `--source-dir PATH` | Use selected sibling repositories RTD-Core-Admin-Tools, RTD-Desktop-Admin-Tools, RTD-Themes and RTD-Tempate-Repository at their local `main` tips. For Workstation use RTD-Virtualization-Workstation or RTD Virtualization Workstation. |
 | `--root PATH` | Test in a private filesystem root with its own opt, usr and var directories, no sudo, package installation or OEM actions. Not a relocatable boot image. |
 
-The picker installs tools only. To open the original additional configuration menus, run `bash rtd-me.sh.cmd --profile desktop` or `--profile headless` from a terminal. VM and OEM handoffs continue to use full profiles.
+The picker installs tools only. To open the original additional configuration menus, run `bash rtd-me.sh.cmd --profile desktop` or `--profile headless` from a terminal. VM and OEM handoffs use explicit profiles and component lists.
+
+### Unattended Linux guests
+
+Core generates the late command for preseed, Kickstart and Ubuntu autoinstall. SUSE stages it for first boot, when DNS is available. The target downloads Setup from `main` with curl or wget before running it as root. The equivalent commands after downloading are:
+
+```bash
+bash rtd-me.sh.cmd --auto --components core --profile headless --handoff oem
+bash rtd-me.sh.cmd --auto --components core,desktop,themes --profile desktop --handoff template
+bash rtd-me.sh.cmd --auto --components core,desktop,themes --profile vdi --handoff template
+```
+
+For the default **Base command-line tools** bundle, open **OEM Software Bundles → Administration**, or preview it on a server with `rtd-software plan-bundle ADM:_Base_CLI`. To install just this bundle use `sudo rtd-software install-bundle ADM:_Base_CLI`. It includes btop, Vim, 7-Zip, zip, archive readers, SSH and file transfer tools. Installing Core alone does not run the desktop software bundle selection.
 
 ### Document Templates
 
@@ -98,7 +110,9 @@ Check the component IDs and registrations in `/opt/rtd/.rtd-install.json`. Read 
 
 Desktop users can find the graphical shortcuts together under **RTD** in the application menu or GNOME overview. Setup automatically refreshes the local desktop after installing, updating, repairing or rolling back. On GNOME the RTD folder can briefly disappear and return while its icons refresh. After an SSH update, run `bash /opt/rtd/core/_rtd_library --refresh-desktop` in the desktop session without sudo, or wait for the next login. GNOME-specific entries appear only in suitable sessions.
 
-## Verify Theme Studio after installation
+<a id="verify-theme-studio-after-installation"></a>
+
+## Verify Theme Studio Plus! after installation
 
 1. Close and reopen **Settings → Appearance → Background**. The GNOME gallery should include the RTD images without using **Add Picture**. The current collection includes 87 wallpapers. Select a thumbnail only if you want to change your background.
 
@@ -108,7 +122,7 @@ Desktop users can find the graphical shortcuts together under **RTD** in the app
 
 ![GNOME Extensions after installation with all three system extensions available and disabled](images/gnome-extensions.png)
 
-3. Open **RTD → RTD Theme Studio** without sudo. For a read-only dependency check on a managed installation, run:
+3. Open **RTD → Theme Studio Plus!** without sudo. For a read-only dependency check on a managed installation, run:
 
 ```bash
 python3 -I -B /opt/rtd/modules/Theme-Studio/install_support.py --check
@@ -117,9 +131,11 @@ python3 -I -B /opt/rtd/modules/Theme-Studio/install_support.py --check
 4. If an extension could not be fetched, reconnect to the network. Retry with `rtd-theme-studio --setup-dependencies` or select your look in Studio to retry for just your account. RTD never installs an incompatible Shell release or forces a layout. Per-user extensions can take priority over system installations.
 5. Check the installed icon list in `/opt/rtd/theme-assets/receipt.json` and the links under `/usr/share/icons`. If wallpapers are absent, check `/usr/share/backgrounds/RTD` and `/usr/share/gnome-background-properties/rtd-themes.xml`. Older installations may already list some photos in `oem-backgrounds.xml`. Run `rtd-self-update` for current managed installations; avoid editing generated files. For standalone Themes installations, use [the standalone installer](https://github.com/vonschutter/RTD-Themes#install-rtd-themes).
 
-## Try Theme Studio
+<a id="try-theme-studio"></a>
 
-On a **desktop or VDI** installation, open **RTD → RTD Theme Studio** or run `rtd-theme-studio` as your desktop user. The installer does not apply a theme for you.
+## Try Theme Studio Plus!
+
+On a **desktop or VDI** installation, open **RTD → Theme Studio Plus!** or run `rtd-theme-studio` as your desktop user. The installer does not apply a theme for you.
 
 - For a different desktop layout, open **OS Look**. To keep the layout and change the wallpaper and colors, open **Plus!**.
 - For a segmented prompt, open **Terminal**, select your terminal and shell, then choose **Starship · Titus Rounded** or **Starship · Titus Sharp**. Click **Apply terminal theme** and open a new terminal window. **Undo terminal change** reverses the last terminal change independently of the desktop.

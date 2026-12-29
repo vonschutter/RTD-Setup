@@ -173,6 +173,23 @@ esac
         self.assertIn("No selection", self.setup("--interactive", status=2))
         self.assertFalse(self.root.exists())
 
+    def test_unattended_guest_selections(self):
+        for profile in ("headless", "desktop", "vdi"):
+            server = profile == "headless"
+            handoff = "oem" if server else "template"
+            parts = "core" if server else "core,desktop,themes"
+            plan = self.setup("--auto", "--components", parts, "--profile", profile, "--handoff", handoff, "--plan")
+            self.assertIn(f"({profile}, {handoff})", plan)
+            self.assertIn("RTD-Core-Admin-Tools main", plan)
+            self.assertEqual("RTD-Themes main" in plan, not server)
+            self.assertEqual("RTD-Desktop-Admin-Tools main" in plan, not server)
+            self.assertNotIn("Workstation", plan)
+
+        self.setup("--auto", "--components", "core", "--handoff", "template", "--plan", status=2)
+        self.setup("--auto", "--components", "desktop", "--handoff", "template", "--plan", status=2)
+        self.setup("--auto", "--components", "core", "--handoff", "oem", status=2)
+        self.assertFalse(self.root.exists())
+
     def test_auto_and_legacy_profiles(self):
         output = self.setup("--auto", "--plan")
         self.assertIn("RTD-Core-Admin-Tools main", output)

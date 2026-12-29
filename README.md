@@ -9,8 +9,8 @@ Many everyday jobs take several Linux commands. RTD brings those steps together 
 - **Find out why a disk is nearly full.** Open Simple Support to check free space, then see which folders use the most room.
 - **Move to a new computer.** Use User Backup to save an encrypted copy of your files, browser profiles and desktop settings before reinstalling Linux.
 - **Keep software up to date.** Use the system updater to check for and install updates from several software sources in one place.
-- **Personalize your desktop.** Open Theme Studio to change the layout with **OS Look**, or choose a **Plus!** wallpaper and matching colors without moving your dock or panel.
-- **Customize your terminal.** In [Theme Studio’s Terminal tab](docs/GETTING_STARTED.md#try-theme-studio), choose a palette, font and Bash or Zsh prompt. Try **Titus Rounded** or **Titus Sharp** to see Git status as you work.
+- **Personalize your desktop.** Open Theme Studio Plus! to change the layout with **OS Look**, or choose a **Plus!** wallpaper and matching colors without moving your dock or panel.
+- **Customize your terminal.** In [the Terminal tab in Theme Studio Plus!](docs/GETTING_STARTED.md#try-theme-studio), choose a palette, font and Bash or Zsh prompt. Try **Titus Rounded** or **Titus Sharp** to see Git status as you work.
 
 After installation, look for **RTD** in your applications menu. For a first look at the terminal tools, [check your disk space with Simple Support](docs/GETTING_STARTED.md#try-simple-support).
 
@@ -26,7 +26,7 @@ flowchart LR
     Core --> Verify["Verify receipt and saved selection"]
 ```
 
-See the [architecture diagrams](docs/ARCHITECTURE.md) for component selection, update recovery and Theme Studio provisioning. To check a desktop installation, [verify the extensions and wallpapers](docs/GETTING_STARTED.md#verify-theme-studio-after-installation).
+See the [architecture diagrams](docs/ARCHITECTURE.md) for component selection, update recovery and Theme Studio Plus! provisioning. To check a desktop installation, [verify the extensions and wallpapers](docs/GETTING_STARTED.md#verify-theme-studio-after-installation).
 
 ## Which tools will I get?
 
@@ -37,7 +37,7 @@ On Linux, run Setup without options to choose your tools. It suggests a starting
 | Headless | [Core](https://github.com/vonschutter/RTD-Core-Admin-Tools) | Commands in `/usr/local/bin`, including Simple Support, VM Tool, macOS KVM, Ventoy and User Backup |
 | Desktop or VDI | Core + [Desktop](https://github.com/vonschutter/RTD-Desktop-Admin-Tools) + [Themes](https://github.com/vonschutter/RTD-Themes) | The same commands plus desktop utilities, theme files and application-menu shortcuts |
 
-You can select **Desktop Admin**, **Theme Studio** and **Document Templates** separately. Each includes **Core Admin**. **Virtualization Workstation** is optional and can also be installed on its own.
+You can select **Desktop Admin**, **Theme Studio Plus!** and **Document Templates** separately. Each includes **Core Admin**. **Virtualization Workstation** is optional and can also be installed on its own.
 
 **Document Templates** adds a shared [collection of project plans, calculators, diagrams and other starting points](https://github.com/vonschutter/RTD-Tempate-Repository) to your file manager’s Templates folder. Everyone uses the same originals; your own templates stay in place. See [how the link works](docs/GETTING_STARTED.md#document-templates).
 
@@ -92,7 +92,7 @@ New self-updaters fetch Setup into a temporary directory, then run its installer
 
 - [Command reference](https://github.com/vonschutter/RTD-Core-Admin-Tools/blob/main/docs/TOOLS.md)
 - [Simple Support over SSH](https://github.com/vonschutter/RTD-Core-Admin-Tools/tree/main/modules/simple-support-tool.mod)
-- [Theme Studio guide](https://github.com/vonschutter/RTD-Themes/blob/main/modules/Theme-Studio/README.md) and [screenshot gallery](https://github.com/vonschutter/RTD-Themes/blob/main/doc/GALLERY.md)
+- [Theme Studio Plus! guide](https://github.com/vonschutter/RTD-Themes/blob/main/modules/Theme-Studio/README.md) and [screenshot gallery](https://github.com/vonschutter/RTD-Themes/blob/main/doc/GALLERY.md)
 - [Desktop guide](https://github.com/vonschutter/RTD-Desktop-Admin-Tools/blob/main/docs/DESKTOP.md)
 - [VM and template workflows](https://github.com/vonschutter/RTD-Core-Admin-Tools/blob/main/docs/VIRTUAL_MACHINES.md)
 - [Virtualization Workstation](https://github.com/vonschutter/RTD-Virtualization-Workstation) installs separately under `/opt/rtd-virtualization-workstation`. Include Core Admin if you want to use its local macOS creation action.
