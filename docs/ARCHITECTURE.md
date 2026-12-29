@@ -64,6 +64,9 @@ sequenceDiagram
         C->>Disk: Retain the previous tree and journal
         C-->>S: Registration complete
         S->>Disk: Verify receipt and selection, then perform requested handoff
+        opt Local desktop or VDI session
+            S->>UI: Ask the Core library to refresh launchers as the signed-in user
+        end
         S-->>UI: Report completion
     else Activation fails
         C->>Disk: Restore prior tree and registered entries
@@ -81,6 +84,8 @@ sequenceDiagram
 | `/var/lib/rtd/components-ready` | Completion marker for the guest workflow. It does not certify that a user finished desktop configuration. |
 
 Rollback restores managed files and registrations. It does **not** uninstall operating-system packages, undo system extension provisioning, change accounts or undo application choices. A redirected `--root` build writes its target tree and registrations only; it does not provision the host's packages, extensions or first login.
+
+[Desktop refresh](https://github.com/vonschutter/RTD-Core-Admin-Tools/blob/main/docs/DEPLOYMENT.md#refreshing-live-launchers) happens after successful publication. Setup uses the resulting profile even after rollback. It skips SSH, test roots, guest handoffs and sessions without a graphical user. A desktop that defers the refresh does not invalidate the installation.
 
 ## 3. Theme Studio: installation versus activation
 

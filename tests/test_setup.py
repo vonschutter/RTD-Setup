@@ -103,6 +103,48 @@ exit 45
                 self.assertFalse(list(self.sources.glob("rtd-launch.*")))
                 (home / "captured").unlink()
 
+    @unittest.skipIf(os.geteuid() == 0, "tests the unprivileged desktop supervisor")
+    def test_refresh_after_success_uses_restored_profile_and_is_nonfatal(self):
+        # Redirect only the supervisor's installed-tree lookup. The fake sudo
+        # never starts a privileged process or writes to the real installation.
+        live = self.root / "opt/rtd"
+        (live / "core").mkdir(parents=True)
+        launcher = self.sources / INSTALLER.name
+        launcher.write_text(INSTALLER.read_text().replace("live=$root/opt/rtd", 'live="$FIXTURE"'))
+        sudo = self.sources / "sudo"
+        sudo.write_text("""#!/bin/bash
+[[ $OUTCOME == failed ]] && exit 45
+echo "$RESTORED" > "$FIXTURE/.rtd-profile"
+""")
+        sudo.chmod(0o755)
+        (live / "core/_rtd_library").write_text("""case $1 in
+--refresh-desktop) echo refresh >> "$FIXTURE/events"; exit 1 ;;
+*) exit 42 ;;
+esac
+""")
+        for mode, old, new, result, refresh in (
+                ("--update", "desktop", "desktop", "ok", True),
+                ("--repair", "vdi", "vdi", "ok", True),
+                ("--rollback", "headless", "desktop", "ok", True),
+                ("--rollback", "desktop", "headless", "ok", False),
+                ("--update", "desktop", "desktop", "failed", False),
+                ("--update", "desktop", "desktop", "ssh", False),
+                ("--update", "desktop", "desktop", "no-display", False),
+                ("--plan", "desktop", "desktop", "ok", False)):
+            with self.subTest(mode=mode, result=result, profile=new):
+                (live / ".rtd-profile").write_text(old)
+                events = live / "events"
+                events.write_text("")
+                env = dict(self.env, FIXTURE=str(live), RESTORED=new, OUTCOME=result,
+                           PATH=str(self.sources) + ":" + os.environ["PATH"], DISPLAY="",
+                           WAYLAND_DISPLAY="" if result == "no-display" else "test-display",
+                           SSH_CONNECTION="remote" if result == "ssh" else "", SSH_TTY="",
+                           XDG_CURRENT_DESKTOP="GNOME", RTD_SETUP_STREAM="0")
+                run = subprocess.run(["bash", launcher, mode], env=env, text=True, capture_output=True)
+                self.assertEqual(run.returncode, 45 if result == "failed" else 0, run.stderr)
+                self.assertEqual(events.read_text(), "refresh\n" if refresh else "")
+                self.assertEqual("next login" in run.stderr, refresh)
+
     def test_truncated_stream_never_starts_installation(self):
         partial = INSTALLER.read_text().split("\n:CMDSCRIPT\n")[0]
         result = subprocess.run(["bash", "-s", "--", "--root", self.root, "--plan"],

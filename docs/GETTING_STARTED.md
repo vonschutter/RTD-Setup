@@ -82,7 +82,7 @@ rtd-simple-support-tool --help
 
 Check the component IDs and registrations in `/opt/rtd/.rtd-install.json`. Read the installed handbook at `/opt/rtd/docs/USE_CASES.md`. To change the installed profile, run the current installer with an explicit profile and `--update`.
 
-Desktop users can find the graphical shortcuts together under **RTD** in the application menu or GNOME overview. After an SSH or unattended update, sign out and back in once if the folder is missing. GNOME-specific entries appear only in suitable sessions.
+Desktop users can find the graphical shortcuts together under **RTD** in the application menu or GNOME overview. Setup automatically refreshes the local desktop after installing, updating, repairing or rolling back. On GNOME the RTD folder can briefly disappear and return while its icons refresh. After an SSH update, run `bash /opt/rtd/core/_rtd_library --refresh-desktop` in the desktop session without sudo, or wait for the next login. GNOME-specific entries appear only in suitable sessions.
 
 ## Verify Theme Studio after installation
 

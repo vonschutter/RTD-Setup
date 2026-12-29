@@ -17,6 +17,7 @@ GOTO :CMDSCRIPT
 #:: Version:      2.00
 #:: Purpose:      Select and fetch RTD components; coordinate installation and recovery.
 #:: Value:        One workflow for the desktop, unattended guests and updates.
+#::               Live desktop installs refresh launchers as the invoking user.
 #:: Usage:        Start as the user; review --plan before privileged changes.
 #:: Examples:     bash rtd-me.sh.cmd --components core,themes --plan
 #::               bash rtd-me.sh.cmd --noninteractive --profile headless
@@ -170,6 +171,7 @@ desktop_identity() {
         command -v setpriv >/dev/null || return 1
         desktop_user=(setpriv --reuid="$SUDO_UID" --regid="$SUDO_GID" --init-groups --reset-env
             env "XDG_RUNTIME_DIR=/run/user/$SUDO_UID" "LANG=${LANG:-C.UTF-8}"
+            "XDG_CURRENT_DESKTOP=${XDG_CURRENT_DESKTOP:-${DESKTOP_SESSION:-}}"
             ${DISPLAY+"DISPLAY=$DISPLAY"} ${WAYLAND_DISPLAY+"WAYLAND_DISPLAY=$WAYLAND_DISPLAY"}
             ${XAUTHORITY+"XAUTHORITY=$XAUTHORITY"} ${DBUS_SESSION_BUS_ADDRESS+"DBUS_SESSION_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS"})
     fi
@@ -408,6 +410,28 @@ install_workstation() {
         { printf 'Workstation verification failed: %s\n' "$app" >&2; return 1; }
 }
 
+# Use the actual post-transaction profile (rollback can cross profiles).
+# Never run desktop commands as root, against a staging root or over SSH.
+refresh_desktop() {
+    local library=$live/core/_rtd_library action=--refresh-desktop
+    [[ -z $root && -n $tools && $handoff == tools-only && -r $live/.rtd-profile ]] || return 0
+    desktop_session || return 0
+    case $(<"$live/.rtd-profile") in desktop|vdi) ;; *) return 0 ;; esac
+    if (( EUID == 0 )); then
+        # A regular elevated worker returns to its unprivileged supervisor.
+        # Direct sudo invocations can use the same identity as the splash.
+        [[ ${RTD_REFRESH_PARENT:-} != 1 && ${SUDO_UID:-0} != 0 ]] || return 0
+        desktop_identity && (( ${#desktop_user[@]} )) || return 0
+    fi
+    # Rollback may have restored a release with only the login action.
+    if ! grep -Fq -- '--refresh-desktop)' "$library"; then action=--app-folder; fi
+    printf 'Refreshing desktop launchers…\n'
+    if ! "${desktop_user[@]}" bash "$library" "$action"; then
+        printf 'RTD installed. The desktop may keep older icons until your next login.\n' >&2
+    fi
+    return 0
+}
+
 verify_install() {
     if [[ ! -s $live/.rtd-install.json || ! -s $live/.rtd-profile || $(<"$live/.rtd-profile") != "$profile" ||
           ! -x $root/usr/local/bin/rtd-self-update ]]; then
@@ -575,6 +599,7 @@ class Setup(Gtk.Window):
         self.connect("window-state-event", self.window_state)
         self.connect("size-allocate", self.fit_screen)
         self.child = None
+        self.refresh_notice = None
         self.last_phase = None
         self.result = 0
         self.waiting = False
@@ -820,7 +845,7 @@ class Setup(Gtk.Window):
                 self.go.show()
         else:
             self.title.set_text("Installation complete")
-            self.hint.set_text("Your selected tools are ready.")
+            self.hint.set_text(self.refresh_notice or "Your selected tools are ready.")
             self.status.set_text("100%   ·   Finished")
             self.cancel.set_label("Done")
         return False
@@ -835,6 +860,11 @@ class Setup(Gtk.Window):
             row.set_text("✕    " + name)
 
     def line(self, line):
+        if line == "Refreshing desktop launchers…":
+            self.hint.set_text(line)
+            self.status.set_text("Updating application icons")
+        elif line.startswith("RTD installed. The desktop may keep older icons"):
+            self.refresh_notice = line
         if line.startswith("RTD_STEPS:"):
             self.rows = [(label(self.list, name, "idle"), name) for name in line[10:].split("|")]
             self.list.show_all()
@@ -1014,12 +1044,9 @@ linux_install() {
             if [[ -n $sources ]]; then original+=(--source-dir "$sources"); fi
             pkexec /bin/bash "$script" "${original[@]}" || return $?
         else
-            sudo --preserve-env=DISPLAY,WAYLAND_DISPLAY,XAUTHORITY,XDG_RUNTIME_DIR,DBUS_SESSION_BUS_ADDRESS,XDG_CURRENT_DESKTOP,DESKTOP_SESSION,XDG_SESSION_TYPE,SSH_CONNECTION,SSH_TTY,RTD_BOOTSTRAP_NO_GUI,RTD_SETUP_STREAM,_GIT_PROFILE -H bash "$script" "${original[@]}" || return $?
+            RTD_REFRESH_PARENT=1 sudo --preserve-env=RTD_REFRESH_PARENT,DISPLAY,WAYLAND_DISPLAY,XAUTHORITY,XDG_RUNTIME_DIR,DBUS_SESSION_BUS_ADDRESS,XDG_CURRENT_DESKTOP,DESKTOP_SESSION,XDG_SESSION_TYPE,SSH_CONNECTION,SSH_TTY,RTD_BOOTSTRAP_NO_GUI,RTD_SETUP_STREAM,_GIT_PROFILE -H bash "$script" "${original[@]}" || return $?
         fi
-        # GNOME stores its app grid in the user's session, never in root's.
-        if [[ -n $tools && $mode != rollback && $profile != headless && -f $live/core/_rtd_library ]] && desktop_session; then
-            bash "$live/core/_rtd_library" --app-folder || printf 'RTD folder setup deferred until login.\n' >&2
-        fi
+        refresh_desktop
         return 0
     fi
     if [[ -z $root && -z ${HOME:-} ]]; then export HOME=/root; fi
@@ -1032,7 +1059,8 @@ linux_install() {
     if [[ $mode == rollback ]]; then
         local engine=$live/core/rtd_install.py
         [[ -f $engine ]] || engine=$root/opt/.rtd-pending/tree/core/rtd_install.py
-        python3 -I "$engine" --root "${root:-/}" --rollback
+        python3 -I "$engine" --root "${root:-/}" --rollback || return $?
+        refresh_desktop
         return
     fi
 
@@ -1088,6 +1116,7 @@ linux_install() {
         mkdir -p "$state"
         printf '%s\n' "$profile" > "$state/components-ready"
     fi
+    refresh_desktop
     printf 'RTD_STEP:complete:done\n'
     progress "${#steps[@]}"
 }
