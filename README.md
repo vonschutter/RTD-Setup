@@ -14,6 +14,18 @@ Many everyday jobs take several Linux commands. RTD brings those steps together 
 
 After installation, look for **RTD** in your applications menu. For a first look at the terminal tools, [check your disk space with Simple Support](docs/GETTING_STARTED.md#try-simple-support).
 
+## How Setup works
+
+```mermaid
+flowchart LR
+    Choose["Choose tools"] --> Prepare["Check requirements and fetch sources"]
+    Prepare --> Core["Core: stage, activate and register"]
+    Prepare -->|Optional| VM["Workstation: separate installer"]
+    Core --> Verify["Verify commands, menus and assets"]
+```
+
+See the [architecture diagrams](docs/ARCHITECTURE.md) for component selection, update recovery and Theme Studio provisioning. To check a desktop installation, [verify the extensions and wallpapers](docs/GETTING_STARTED.md#verify-theme-studio-after-installation).
+
 ## Which tools will I get?
 
 On Linux, run Setup without options to choose your tools. It suggests a starting selection based on your previous installation or the type of computer. A **headless** computer is one you manage without a graphical desktop, usually by connecting remotely. A **virtual desktop (VDI)** is a desktop running inside a virtual machine.
@@ -54,7 +66,7 @@ bash ./rtd-me.sh.cmd --profile headless --noninteractive
 bash ./rtd-me.sh.cmd --profile desktop --noninteractive
 ```
 
-Choose one command. Noninteractive installation registers tools without opening setup menus. The desktop profile downloads themes but does not apply them to every user. Core includes optional GUI frontends even on servers; only desktop and VDI profiles create shortcuts, grouped under **RTD**. See the [installation and recovery guide](docs/GETTING_STARTED.md) for image builds and platform-specific setup.
+Choose one command. Noninteractive installation registers tools without opening setup menus. The desktop profile prepares Theme Studio, registers the bundled wallpapers and installs compatible GNOME extensions without applying them to every user. Core includes optional GUI frontends even on servers; only desktop and VDI profiles create shortcuts, grouped under **RTD**. See the [installation and recovery guide](docs/GETTING_STARTED.md) for image builds and platform-specific setup.
 
 The desktop window shows the current step, overall progress and a live log. **Hide** leaves installation running. If a step fails, correct the problem and select **Retry step** to continue where you left off. The terminal offers the same retry without requiring a desktop.
 

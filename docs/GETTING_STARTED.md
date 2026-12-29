@@ -1,6 +1,6 @@
 # Installation and recovery
 
-[Installer overview](../README.md) · [Installer source](../rtd-me.sh.cmd)
+[Installer overview](../README.md) · [Installer source](../rtd-me.sh.cmd) · [Architecture and update diagrams](ARCHITECTURE.md)
 
 RTD Setup installs a collection of tools for common Linux tasks. Once setup is complete, open the tool for the job you want to do. You don't need to run the installer each time.
 
@@ -12,7 +12,7 @@ Use Bash 4.4 or newer on Linux. Check the target with `hostname` and `cat /etc/o
 
 Desktop and VDI installs check the GTK 3 Python bindings and an archive reader supported by the theme tools. If needed, Setup installs the distro packages, tries the GnomeAutoar alternative if bsdtar is unavailable, and checks again before registering the tools. Headless installs do not pull in these graphical dependencies. To repair an older tools-only install, run the current installer with `--repair` and the existing profile.
 
-The guided installer and `--auto` check for Python 3.10+, GTK 4 and Libadwaita when installing Theme Studio. The launcher can resolve additional requirements for individual themes later. Desktop Admin without Theme Studio does not install theme packages.
+All live Linux installations that include Theme Studio check Python 3.10+, GTK 4, Libadwaita, SVG loading, Bubblewrap, font tools, Sass, GLib compilers and XML tools. On a GNOME host, Setup also prepares User Themes, Dash to Panel and Dash to Dock. It checks existing copies, tries distribution packages, then requests a version-matched release from extensions.gnome.org if needed. No GNOME desktop is installed on other desktops. Headless, Desktop Admin without Themes, plan-only and isolated test installs skip this step.
 
 ## Install on Linux
 
@@ -83,6 +83,25 @@ rtd-simple-support-tool --help
 Check the component IDs and registrations in `/opt/rtd/.rtd-install.json`. Read the installed handbook at `/opt/rtd/docs/USE_CASES.md`. To change the installed profile, run the current installer with an explicit profile and `--update`.
 
 Desktop users can find the graphical shortcuts together under **RTD** in the application menu or GNOME overview. After an SSH or unattended update, sign out and back in once if the folder is missing. GNOME-specific entries appear only in suitable sessions.
+
+## Verify Theme Studio after installation
+
+1. Close and reopen **Settings → Appearance → Background**. The GNOME gallery should include the RTD images without using **Add Picture**. The current collection includes 87 wallpapers. Select a thumbnail only if you want to change your background.
+
+![GNOME Appearance showing RTD wallpapers on an openSUSE Tumbleweed guest](images/gnome-backgrounds.png)
+
+2. Open **Extensions** or run `gnome-extensions list`. Look for **User Themes**, **Dash to Panel** and **Dash to Dock**. If GNOME was running during installation, sign out and back in once. It is normal for the switches to be off. Studio activates the panel or dock for the chosen look, not both.
+
+![GNOME Extensions after installation with all three system extensions available and disabled](images/gnome-extensions.png)
+
+3. Open **RTD → RTD Theme Studio** without sudo. For a read-only dependency check on a managed installation, run:
+
+```bash
+python3 -I -B /opt/rtd/modules/Theme-Studio/install_support.py --check
+```
+
+4. If an extension could not be fetched, reconnect to the network. Retry with `rtd-theme-studio --setup-dependencies` or select your look in Studio to retry for just your account. RTD never installs an incompatible Shell release or forces a layout. Per-user extensions can take priority over system installations.
+5. If wallpapers are absent, check `/usr/share/backgrounds/RTD` and `/usr/share/gnome-background-properties/rtd-themes.xml`. Older installations may already list some photos in `oem-backgrounds.xml`. Run `rtd-self-update` for current managed installations; avoid editing generated files. For standalone Themes installations, use [the standalone installer](https://github.com/vonschutter/RTD-Themes#install-rtd-themes).
 
 ## Try Theme Studio
 

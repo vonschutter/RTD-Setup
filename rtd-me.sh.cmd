@@ -257,7 +257,7 @@ Choose what to install
 
   1  Core Admin                 System maintenance and SSH tools
   2  Desktop Admin              Graphical tools and app shortcuts
-  3  Theme Studio               Desktop looks, wallpapers and terminal themes
+  3  Theme Studio               Wallpapers, build tools and GNOME extensions
   4  Virtualization Workstation Manage local and remote virtual machines
 
 Desktop Admin and Theme Studio include Core. Workstation is independent.
@@ -403,7 +403,9 @@ verify_install() {
     if selected desktop && [[ ! -x $root/usr/local/bin/rtd-oem-tweaks ]]; then
         echo "Desktop Admin registration failed." >&2; return 1
     fi
-    if selected themes && [[ ! -x $root/usr/local/bin/rtd-theme-studio ]]; then
+    if selected themes && [[ ! -x $root/usr/local/bin/rtd-theme-studio ||
+          ! -s $root/usr/share/gnome-background-properties/rtd-themes.xml ||
+          ! -d $root/usr/share/backgrounds/RTD ]]; then
         echo "Theme Studio registration failed." >&2; return 1
     fi
 }
@@ -419,38 +421,30 @@ theme_gtk_ready() {
     python3 -I -c 'import gi; gi.require_version("Gtk", "3.0"); from gi.repository import Gtk, GdkPixbuf' >/dev/null 2>&1
 }
 
-studio_ready() {
-    python3 -I -c 'import sys, gi
-gi.require_version("Gtk", "4.0")
-gi.require_version("Adw", "1")
-from gi.repository import Gtk, Adw
-sys.exit(sys.version_info < (3, 10))' >/dev/null 2>&1
+# The downloaded Theme Studio installer owns its build tools, GTK 4 runtime
+# and Shell-version-specific extensions. GTK 3 and the archive reader below
+# are also needed by first-login setup before any user session exists.
+prepare_studio() {
+    [[ -z $root ]] || return 0
+    python3 -I -B "$stage/themes/modules/Theme-Studio/install_support.py"
 }
 
 theme_dependencies() {
     local package
-    local -a readers bindings studio
+    local -a readers bindings
     if command -v apt-get >/dev/null; then
         readers=(libarchive-tools gir1.2-gnomeautoar-0.1)
         bindings=(python3-gi gir1.2-gtk-3.0)
-        studio=(gir1.2-gtk-4.0 gir1.2-adw-1)
     elif command -v zypper >/dev/null; then
         readers=(bsdtar typelib-1_0-GnomeAutoar-0_1)
         bindings=(python3-gobject-Gdk typelib-1_0-Gtk-3_0)
-        studio=(typelib-1_0-Gtk-4_0 typelib-1_0-Adw-1)
     else
         readers=(bsdtar gnome-autoar)
         bindings=(python3-gobject gtk3)
-        studio=(gtk4 libadwaita)
     fi
     if ! theme_gtk_ready; then
         install_packages "${bindings[@]}" || return 1
         theme_gtk_ready || { echo "Check the system Python GTK 3 bindings: ${bindings[*]}" >&2; return 1; }
-    fi
-    # Keep existing VM and OEM handoffs independent of the desktop runtime.
-    if [[ $handoff == tools-only ]] && (( interactive || automatic || ${#requested} )) && ! studio_ready; then
-        install_packages "${studio[@]}" || return 1
-        studio_ready || { echo "Theme Studio needs Python 3.10+, GTK 4 and Libadwaita." >&2; return 1; }
     fi
     theme_reader_ready && return 0
     for package in "${readers[@]}"; do
@@ -655,7 +649,7 @@ class Setup(Gtk.Window):
         for key, name, detail, icon in (
             ("core", "Core Admin", "System maintenance, troubleshooting and remote support", "utilities-terminal"),
             ("desktop", "Desktop Admin", "Graphical utilities and desktop configuration", "video-display"),
-            ("themes", "Theme Studio", "Desktop looks, wallpapers, fonts and terminal prompts", "applications-graphics"),
+            ("themes", "Theme Studio", "Wallpapers, build tools and compatible GNOME Shell extensions", "applications-graphics"),
             ("workstation", "Virtualization Workstation", "Create and manage local and remote virtual machines", "computer"),
         ):
             button = Gtk.ToggleButton()
@@ -1077,6 +1071,7 @@ linux_install() {
     if selected desktop; then steps+=("Download Desktop Admin"); fi
     if selected themes; then steps+=("Download Theme Studio and themes"); fi
     if selected workstation; then steps+=("Download Virtualization Workstation"); fi
+    if selected themes && [[ -z $root ]]; then steps+=("Prepare Theme Studio software and GNOME extensions"); fi
     if [[ -n $tools ]]; then steps+=("Install and register RTD tools" "Verify installation"); fi
     if selected workstation; then steps+=("Install and verify Workstation"); fi
     if [[ $handoff != tools-only ]]; then steps+=("Configure $handoff handoff"); fi
@@ -1103,6 +1098,7 @@ linux_install() {
     if selected themes; then run_step checkout themes RTD-Themes "$themes_rev"; fi
     if selected workstation; then run_step checkout workstation RTD-Virtualization-Workstation main; fi
     printf 'RTD_STEP:clone:done\n'
+    if selected themes && [[ -z $root ]]; then run_step prepare_studio; fi
     if [[ -n $tools ]]; then
         if [[ $mode == repair ]]; then flags+=(--repair); fi
         if [[ $tools == core,desktop || $tools == core,themes ]]; then flags+=(--components "$tools"); fi
