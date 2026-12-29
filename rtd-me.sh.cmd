@@ -102,11 +102,8 @@ desktop_session() {
            ${XDG_SESSION_TYPE:-} == x11 || ${XDG_SESSION_TYPE:-} == wayland ]]
 }
 
-prepare_theme() {
-    local gtk=$1 asset=docs/images/runtime-data.png image
-    local checksum=cb30f3fc40427a12362bd4975b5167c89bff24e353ff183b96c685936fccc153
-    viewer_theme=$(mktemp -d /tmp/rtd-setup-ui.XXXXXXXX) || return 1
-    image=$viewer_theme/logo.png
+setup_artwork() {
+    local asset=docs/images/$1 image=$viewer_theme/$2 checksum=$3
     if [[ -r ${script%/*}/$asset ]]; then
         cp -- "${script%/*}/$asset" "$image" || return 1
     elif [[ -n $sources ]]; then
@@ -117,6 +114,16 @@ prepare_theme() {
             -o "$image" 2>/dev/null || return 1
     fi
     printf '%s  %s\n' "$checksum" "$image" | sha256sum --check --status || return 1
+}
+
+prepare_theme() {
+    local gtk=$1
+    viewer_theme=$(mktemp -d /tmp/rtd-setup-ui.XXXXXXXX) || return 1
+    setup_artwork runtime-data.png logo.png cb30f3fc40427a12362bd4975b5167c89bff24e353ff183b96c685936fccc153 || return 1
+    if [[ $gtk == gtk-3.0 ]]; then
+        setup_artwork rtd-setup.svg rtd-setup.svg f651c8c23d8aac88cca1ff04c8fcb32cc65aaafccc8337e834ff40560d813b1e ||
+            rm -f -- "$viewer_theme/rtd-setup.svg"
+    fi
     mkdir "$viewer_theme/$gtk" || return 1
     cat > "$viewer_theme/$gtk/gtk.css" <<'CSS'
 window { background: #ffffff; color: #18334c; }
@@ -142,7 +149,7 @@ progressbar progress {
 CSS
     # Only public artwork and CSS are shared with the invoking desktop user.
     chmod 755 "$viewer_theme" "$viewer_theme/$gtk" &&
-        chmod 644 "$image" "$viewer_theme/$gtk/gtk.css"
+        chmod 644 "$viewer_theme/logo.png" "$viewer_theme/$gtk/gtk.css"
 }
 
 stop_splash() {
@@ -556,10 +563,13 @@ class Page(Gtk.ScrolledWindow):
 
 class Setup(Gtk.Window):
     def __init__(self):
+        GLib.set_prgname("rtd-setup")
         super().__init__(title="RTD Setup")
         self.set_position(Gtk.WindowPosition.CENTER)
         self.set_default_size(Panel.WIDTH, -1)
-        self.set_icon_name("system-software-install")
+        if logo:
+            Gtk.IconTheme.get_default().prepend_search_path(os.path.dirname(logo))
+        self.set_icon_name("rtd-setup")
         self.connect("delete-event", self.close_window)
         self.connect("key-press-event", self.key)
         self.connect("window-state-event", self.window_state)

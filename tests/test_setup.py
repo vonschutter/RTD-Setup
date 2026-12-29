@@ -1,5 +1,6 @@
 """Run with python3 -B -m unittest discover -s tests. No network or sudo."""
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import tempfile
@@ -23,6 +24,28 @@ class InstallerTests(unittest.TestCase):
                                 text=True, timeout=20)
         self.assertEqual(result.returncode, status, result.stdout)
         return result.stdout
+
+    def test_setup_artwork_is_verified_before_use(self):
+        images = self.sources / "docs/images"
+        images.mkdir(parents=True)
+        icon = images / "rtd-setup.svg"
+        shutil.copy(INSTALLER.parent / "docs/images" / icon.name, icon)
+        shutil.copy(INSTALLER.parent / "docs/images/runtime-data.png", images)
+        source = INSTALLER.read_text()
+        functions = source[source.index("setup_artwork() {"):source.index("stop_splash() {")]
+        for valid in (True, False):
+            if not valid:
+                icon.write_text("changed")
+            dest = self.sources / str(valid)
+            dest.mkdir()
+            # Exercise the real asset lookup without starting a GUI or using the network.
+            subprocess.run(["bash", "-c", functions + """
+script=$1/rtd-me.sh.cmd
+artdir=$2
+mktemp() { echo "$artdir"; }
+prepare_theme gtk-3.0
+""", "test", self.sources, dest], check=True, capture_output=True)
+            self.assertEqual((dest / icon.name).is_file(), valid)
 
     @unittest.skipIf(os.geteuid() == 0, "exercises the user-side sudo handoff")
     def test_no_arguments_choose_before_elevation(self):

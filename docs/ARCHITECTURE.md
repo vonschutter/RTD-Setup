@@ -4,6 +4,8 @@
 
 Setup answers two questions: **which components does this machine need**, and **how can the new installation replace the old one safely?** It does not choose the user's desktop appearance. The same [installer](../rtd-me.sh.cmd) handles a checkout, streamed input and a self-update.
 
+Setup owns its [window icon](../docs/images/rtd-setup.svg). Downloaded launches use the same checksum-verified artwork as a checkout. Application icons come from their respective modules, not the installer or a system icon pack. [RTD icon guide](https://github.com/vonschutter/RTD-Core-Admin-Tools/blob/main/docs/ICON_DESIGN.md)
+
 ## 1. From selection to installation
 
 ```mermaid
