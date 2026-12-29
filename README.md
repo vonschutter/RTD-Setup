@@ -19,9 +19,11 @@ After installation, look for **RTD** in your applications menu. For a first look
 ```mermaid
 flowchart LR
     Choose["Choose tools"] --> Prepare["Check requirements and fetch sources"]
-    Prepare --> Core["Core: stage, activate and register"]
+    Prepare --> Plans["Desktop manifest and Themes installer when selected"]
+    Prepare -->|Core only| Core["Core: stage, activate and register"]
+    Plans --> Core
     Prepare -->|Optional| VM["Workstation: separate installer"]
-    Core --> Verify["Verify commands, menus and assets"]
+    Core --> Verify["Verify receipt and saved selection"]
 ```
 
 See the [architecture diagrams](docs/ARCHITECTURE.md) for component selection, update recovery and Theme Studio provisioning. To check a desktop installation, [verify the extensions and wallpapers](docs/GETTING_STARTED.md#verify-theme-studio-after-installation).
@@ -66,7 +68,7 @@ bash ./rtd-me.sh.cmd --profile headless --noninteractive
 bash ./rtd-me.sh.cmd --profile desktop --noninteractive
 ```
 
-Choose one command. Noninteractive installation registers tools without opening setup menus. The desktop profile prepares Theme Studio, registers the bundled wallpapers and installs compatible GNOME extensions without applying them to every user. Core includes optional GUI frontends even on servers; only desktop and VDI profiles create shortcuts, grouped under **RTD**. See the [installation and recovery guide](docs/GETTING_STARTED.md) for image builds and platform-specific setup.
+Choose one command. Noninteractive installation registers tools without opening setup menus. When selected, the Themes installer prepares Studio, installs the icon packs, registers wallpapers and prepares compatible GNOME extensions without applying them to every user. Core includes optional GUI frontends even on servers; only desktop and VDI profiles create shortcuts, grouped under **RTD**. See the [installation and recovery guide](docs/GETTING_STARTED.md) for image builds and platform-specific setup.
 
 The desktop window shows the current step, overall progress and a live log. **Hide** leaves installation running. If a step fails, correct the problem and select **Retry step** to continue where you left off. The terminal offers the same retry without requiring a desktop.
 
@@ -84,7 +86,7 @@ New self-updaters fetch Setup into a temporary directory, then run its installer
 
 - [Command reference](https://github.com/vonschutter/RTD-Core-Admin-Tools/blob/main/docs/TOOLS.md)
 - [Simple Support over SSH](https://github.com/vonschutter/RTD-Core-Admin-Tools/tree/main/modules/simple-support-tool.mod)
-- [Theme Studio guide](https://github.com/vonschutter/RTD-Themes/blob/main/modules/Theme-Studio/README.md) and [screenshot gallery](https://github.com/vonschutter/RTD-Themes/blob/main/GALLERY.md)
+- [Theme Studio guide](https://github.com/vonschutter/RTD-Themes/blob/main/modules/Theme-Studio/README.md) and [screenshot gallery](https://github.com/vonschutter/RTD-Themes/blob/main/doc/GALLERY.md)
 - [Desktop guide](https://github.com/vonschutter/RTD-Desktop-Admin-Tools/blob/main/docs/DESKTOP.md)
 - [VM and template workflows](https://github.com/vonschutter/RTD-Core-Admin-Tools/blob/main/docs/VIRTUAL_MACHINES.md)
 - [Virtualization Workstation](https://github.com/vonschutter/RTD-Virtualization-Workstation) installs separately under `/opt/rtd-virtualization-workstation`. Include Core Admin if you want to use its local macOS creation action.

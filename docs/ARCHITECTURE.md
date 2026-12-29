@@ -18,9 +18,14 @@ flowchart TD
     Plan -->|Plan only| Preview["Report selection and stop"]
     Plan -->|Install| Admin["Administrator worker"]
     Admin --> Tools["Fetch selected main branches into staging"]
-    Tools --> Core["Core installer: compose, register and verify"]
+    Tools --> Core["Core: read selected component plans"]
+    Core --> Desktop["Desktop: declarative layout and commands"]
+    Core --> Themes["Themes: shared asset installer"]
+    Core -->|Core only| Publish["Core: activate, register and verify"]
+    Desktop --> Publish
+    Themes --> Publish
     Tools -->|Workstation selected| VM["Workstation runs its own installer"]
-    Core --> Handoff{"Guest handoff?"}
+    Publish --> Handoff{"Guest handoff?"}
     Handoff -->|Tools only| Done["Ready for use"]
     Handoff -->|OEM or template| Guest["Configure first login or template finalization"]
 ```
@@ -37,21 +42,26 @@ sequenceDiagram
     participant UI as User or automation
     participant S as Setup
     participant C as Core installer
+    participant T as Selected component
     participant Disk as Local filesystem
     UI->>S: Select components or keep saved selection
     S->>Disk: Read saved profile and components
     S->>S: Check prerequisites and fetch selected sources
-    opt Theme Studio selected on a live system
-        S->>S: Prepare tools and compatible Shell extensions
+    S->>C: Pass staged trees, selection and profile
+    loop Each selected add-on
+        C->>T: Read install.json from the verified checkout
+        opt Component has a staging installer
+            T->>T: Resolve live prerequisites and prepare assets privately
+        end
+        T-->>C: Layout, required commands and registrations
     end
-    S->>C: Pass staged trees and selected profile
     C->>Disk: Check receipt, local edits and registration conflicts
     C->>Disk: Prepare candidate and recovery journal
     alt Activation succeeds
-        C->>Disk: Publish tree, commands, menus and wallpaper catalog
+        C->>Disk: Publish tree and verify all public entries
         C->>Disk: Retain the previous tree and journal
         C-->>S: Registration complete
-        S->>Disk: Verify selected tools, then perform requested handoff
+        S->>Disk: Verify receipt and selection, then perform requested handoff
         S-->>UI: Report completion
     else Activation fails
         C->>Disk: Restore prior tree and registered entries
@@ -63,7 +73,7 @@ sequenceDiagram
 |---|---|
 | `/opt/rtd/.rtd-components` | Saved Core, Desktop and Themes selection. Changing it can remove previously selected components. |
 | `/opt/rtd/.rtd-profile` | Headless, desktop or VDI behavior. |
-| `/opt/rtd/.rtd-install.json` | Component revisions, file hashes and registered paths. Back up intentional changes before repair. |
+| `/opt/rtd/.rtd-install.json` | Component revisions, file and asset hashes, and the saved registration plan. Back up intentional changes before repair. |
 | `/opt/.rtd-pending` | Activation journal used for recovery. Do not remove it manually. |
 | `/opt/.rtd-previous` | The previous tree and registration state. Use `--rollback`, not a manual directory swap. |
 | `/var/lib/rtd/components-ready` | Completion marker for the guest workflow. It does not certify that a user finished desktop configuration. |
@@ -74,22 +84,28 @@ Rollback restores managed files and registrations. It does **not** uninstall ope
 
 ```mermaid
 flowchart TD
-    Input["Themes checkout"] --> Tools["Check GTK, archive readers, compilers and font tools"]
+    Managed["Setup: verified checkout"] --> Input["Themes installer"]
+    Standalone["Standalone: verified checkout"] --> Input
+    Input -->|Live| Tools["Check GTK, compilers and font tools"]
+    Input -->|Redirected root| Register
     Tools --> Shell{"GNOME Shell installed?"}
     Shell -->|Yes| Check["Check UUID, Shell version and settings schema"]
     Check -->|Missing| Native["Try a distribution package"]
     Native -->|Still missing| Website["Stage a matching GNOME Extensions release"]
     Website --> Verify["Check archive, compile schemas, verify settings"]
-    Check -->|Already compatible| Register["Register launcher and bundled backgrounds"]
+    Check -->|Already compatible| Register["Verify and extract icon packs; render launcher and backgrounds"]
     Native -->|Verified| Register
     Verify -->|Verified| Register
     Verify -->|Unavailable| Retry["Report deferred extension; Studio retries on Apply"]
     Retry --> Register
     Shell -->|No| Register
-    Register --> Login["User session: choose a look in Studio"]
+    Register -->|Managed| Core["Core journal and activation"]
+    Register -->|Standalone| Local["Themes receipt and activation"]
+    Core --> Login["User session: choose a look in Studio"]
+    Local --> Login
     Login --> Apply["Enable only the needed layout and apply user settings"]
 ```
 
-The [shared provisioner](https://github.com/vonschutter/RTD-Themes/blob/main/modules/Theme-Studio/install_support.py) prepares User Themes, Dash to Panel and Dash to Dock. A missing compatible online release does not strand a VM installer. The desktop can retry the missing extension when you choose a look. A missing required build tool is reported before Core replaces its tree. Packages and extensions are system prerequisites, not part of the selected appearance.
+Setup never maintains a second list of application packages or calls the standalone bootstrap. Core uses the [component contract](https://github.com/vonschutter/RTD-Core-Admin-Tools/blob/main/docs/DEPLOYMENT.md#component-installation-interface); the [Themes installer](https://github.com/vonschutter/RTD-Themes/blob/main/install_themes.py) owns the same preparation for both modes. The [shared provisioner](https://github.com/vonschutter/RTD-Themes/blob/main/modules/Theme-Studio/install_support.py) prepares User Themes, Dash to Panel and Dash to Dock. A missing compatible online release does not strand a VM installer. The desktop can retry the missing extension when you choose a look. A missing required build tool is reported before Core replaces its tree. Packages and extensions are system prerequisites, not part of the selected appearance.
 
-The [wallpaper renderer](https://github.com/vonschutter/RTD-Themes/blob/main/modules/Theme-Studio/wallpaper_catalog.py) describes the installed files to GNOME. Core registers the catalog and the shared backgrounds link with the same journal as its shortcuts. For the visual checks, see [Verify Theme Studio](GETTING_STARTED.md#verify-theme-studio-after-installation).
+The [wallpaper renderer](https://github.com/vonschutter/RTD-Themes/blob/main/modules/Theme-Studio/wallpaper_catalog.py) describes the installed files to GNOME. Core registers the catalog, backgrounds link, Plasma links and generated icon themes with the same journal as its shortcuts. For the visual checks, see [Verify Theme Studio](GETTING_STARTED.md#verify-theme-studio-after-installation).

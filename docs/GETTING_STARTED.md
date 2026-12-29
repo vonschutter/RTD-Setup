@@ -10,9 +10,9 @@ Use Bash 4.4 or newer on Linux. Check the target with `hostname` and `cat /etc/o
 
 ## Desktop theme prerequisites
 
-Desktop and VDI installs check the GTK 3 Python bindings and an archive reader supported by the theme tools. If needed, Setup installs the distro packages, tries the GnomeAutoar alternative if bsdtar is unavailable, and checks again before registering the tools. Headless installs do not pull in these graphical dependencies. To repair an older tools-only install, run the current installer with `--repair` and the existing profile.
+Setup checks GTK 3 for its own optional picker. When you select Themes, its installer tries local archive readers before requesting another one and retrying. It stages the 40 icon variants and 87 wallpapers before Core activates the installation. Allow room for the previous tree as well as the new checkout and extracted artwork. To repair an older tools-only install, run the current installer with `--repair` and the existing profile.
 
-All live Linux installations that include Theme Studio check Python 3.10+, GTK 4, Libadwaita, SVG loading, Bubblewrap, font tools, Sass, GLib compilers and XML tools. On a GNOME host, Setup also prepares User Themes, Dash to Panel and Dash to Dock. It checks existing copies, tries distribution packages, then requests a version-matched release from extensions.gnome.org if needed. No GNOME desktop is installed on other desktops. Headless, Desktop Admin without Themes, plan-only and isolated test installs skip this step.
+All live Linux installations that include Theme Studio check Python 3.10+, GTK 4, Libadwaita, SVG loading, Bubblewrap, font tools, Sass, GLib compilers and XML tools. On a GNOME host, the Themes installer also prepares User Themes, Dash to Panel and Dash to Dock. It checks existing copies, tries distribution packages, then requests a version-matched release from extensions.gnome.org if needed. No GNOME desktop is installed on other desktops. Headless, Desktop Admin without Themes, plan-only and isolated test installs skip host provisioning. A test root still needs a local archive reader.
 
 ## Install on Linux
 
@@ -101,7 +101,7 @@ python3 -I -B /opt/rtd/modules/Theme-Studio/install_support.py --check
 ```
 
 4. If an extension could not be fetched, reconnect to the network. Retry with `rtd-theme-studio --setup-dependencies` or select your look in Studio to retry for just your account. RTD never installs an incompatible Shell release or forces a layout. Per-user extensions can take priority over system installations.
-5. If wallpapers are absent, check `/usr/share/backgrounds/RTD` and `/usr/share/gnome-background-properties/rtd-themes.xml`. Older installations may already list some photos in `oem-backgrounds.xml`. Run `rtd-self-update` for current managed installations; avoid editing generated files. For standalone Themes installations, use [the standalone installer](https://github.com/vonschutter/RTD-Themes#install-rtd-themes).
+5. Check the installed icon list in `/opt/rtd/theme-assets/receipt.json` and the links under `/usr/share/icons`. If wallpapers are absent, check `/usr/share/backgrounds/RTD` and `/usr/share/gnome-background-properties/rtd-themes.xml`. Older installations may already list some photos in `oem-backgrounds.xml`. Run `rtd-self-update` for current managed installations; avoid editing generated files. For standalone Themes installations, use [the standalone installer](https://github.com/vonschutter/RTD-Themes#install-rtd-themes).
 
 ## Try Theme Studio
 

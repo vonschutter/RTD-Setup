@@ -5,8 +5,11 @@
 #:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::// Linux //::::
 #:: Author(s):      SLS
 VERSION="1.03"
-#:: Validate and install the local RTD working copies, not the published main branches.
-#:: The same desktop installation is used locally and over SSH.
+#:: Purpose:      Validate and deploy local edits rather than published branches.
+#:: Value:        Exercise the same installer locally and over SSH.
+#:: Usage:        Use --root for isolated tests. Live deployment requires sudo.
+#:: Examples:     tests/test-rtd --local --root "$HOME/.cache/rtd-test"
+#:: Dependencies: Git, ShellCheck, rsync; SSH and Ansible for remote deployment.
 set -eo pipefail
 
 readonly COLOR_OFF='\033[0m'
@@ -270,7 +273,7 @@ main() {
         bash "$work/payload/install.sh" --root "$root"
     else
         sudo -H bash "$work/payload/install.sh"
-        python3 -I /opt/rtd/core/rtd-app-folder.py || printf 'RTD folder setup deferred until login.\n' >&2
+        bash /opt/rtd/core/_rtd_library --app-folder || printf 'RTD folder setup deferred until login.\n' >&2
     fi
 }
 

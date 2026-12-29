@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#				-	RTD System System Managment Bootstrap Script      -
+#				-	RTD System Management Bootstrap Script      -
 #
 #::::::::::::::::::::::::::::::::::::::::::::: HEADER DO NOT REMOVE :::::::::::::::::::::::::::::::::::::::::::::::::::::
 :<<"::CMDLITERAL"
@@ -14,6 +14,13 @@ GOTO :CMDSCRIPT
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 #:: Author(s):	SLS, KLS, NB.  Buffalo Center, IA & Avarua, Cook Islands
+#:: Version:      2.00
+#:: Purpose:      Select and fetch RTD components; coordinate installation and recovery.
+#:: Value:        One workflow for the desktop, unattended guests and updates.
+#:: Usage:        Start as the user; review --plan before privileged changes.
+#:: Examples:     bash rtd-me.sh.cmd --components core,themes --plan
+#::               bash rtd-me.sh.cmd --noninteractive --profile headless
+#:: Dependencies: Bash, Git, curl, Python 3 and the selected component installers.
 # Check the source at top level: inside a function Bash can report "bash"
 # for stdin. The GUI, privilege handoff and installed copy need a real file.
 if [[ $OSTYPE == linux* && ! -f ${BASH_SOURCE[0]:-} ]]; then
@@ -400,60 +407,13 @@ verify_install() {
         printf 'RTD registration verification failed: %s\n' "$live" >&2
         return 1
     fi
-    if selected desktop && [[ ! -x $root/usr/local/bin/rtd-oem-tweaks ]]; then
-        echo "Desktop Admin registration failed." >&2; return 1
-    fi
-    if selected themes && [[ ! -x $root/usr/local/bin/rtd-theme-studio ||
-          ! -s $root/usr/share/gnome-background-properties/rtd-themes.xml ||
-          ! -d $root/usr/share/backgrounds/RTD ]]; then
-        echo "Theme Studio registration failed." >&2; return 1
-    fi
+    [[ $(<"$live/.rtd-components") == "$tools" ]] || {
+        echo "Installed components differ from the requested selection." >&2; return 1
+    }
 }
 
-# Check capabilities, not just package names. Theme extraction accepts
-# bsdtar or GnomeAutoar; neither is implied by installing the desktop itself.
-theme_reader_ready() {
-    if command -v bsdtar >/dev/null && bsdtar --version >/dev/null 2>&1; then return 0; fi
-    python3 -I -c 'import gi; gi.require_version("GnomeAutoar", "0.1"); from gi.repository import GnomeAutoar' >/dev/null 2>&1
-}
-
-theme_gtk_ready() {
+picker_gtk_ready() {
     python3 -I -c 'import gi; gi.require_version("Gtk", "3.0"); from gi.repository import Gtk, GdkPixbuf' >/dev/null 2>&1
-}
-
-# The downloaded Theme Studio installer owns its build tools, GTK 4 runtime
-# and Shell-version-specific extensions. GTK 3 and the archive reader below
-# are also needed by first-login setup before any user session exists.
-prepare_studio() {
-    [[ -z $root ]] || return 0
-    python3 -I -B "$stage/themes/modules/Theme-Studio/install_support.py"
-}
-
-theme_dependencies() {
-    local package
-    local -a readers bindings
-    if command -v apt-get >/dev/null; then
-        readers=(libarchive-tools gir1.2-gnomeautoar-0.1)
-        bindings=(python3-gi gir1.2-gtk-3.0)
-    elif command -v zypper >/dev/null; then
-        readers=(bsdtar typelib-1_0-GnomeAutoar-0_1)
-        bindings=(python3-gobject-Gdk typelib-1_0-Gtk-3_0)
-    else
-        readers=(bsdtar gnome-autoar)
-        bindings=(python3-gobject gtk3)
-    fi
-    if ! theme_gtk_ready; then
-        install_packages "${bindings[@]}" || return 1
-        theme_gtk_ready || { echo "Check the system Python GTK 3 bindings: ${bindings[*]}" >&2; return 1; }
-    fi
-    theme_reader_ready && return 0
-    for package in "${readers[@]}"; do
-        printf 'Preparing the RTD Plus! archive reader: %s\n' "$package"
-        install_packages "$package" || continue
-        theme_reader_ready && return 0
-    done
-    printf 'Check enabled repositories for %s and retry RTD Setup.\n' "${readers[*]}" >&2
-    return 1
 }
 
 dependencies() {
@@ -475,7 +435,6 @@ dependencies() {
     for pkg in git python3 curl; do
         command -v "$pkg" >/dev/null || { echo "Missing required command: $pkg" >&2; return 1; }
     done
-    if selected themes; then theme_dependencies || return 1; fi
     if (( show_gui )) && ! command -v zenity >/dev/null; then
         install_packages zenity || printf 'Zenity unavailable; continuing in the terminal.\n' >&2
     fi
@@ -988,7 +947,7 @@ linux_install() {
     elif (( interactive )); then
         # The unprivileged window owns selection and supervises this same
         # script with explicit components. No sudo or changes until Install.
-        if (( gui && ! plan && EUID != 0 )) && theme_gtk_ready; then
+        if (( gui && ! plan && EUID != 0 )) && picker_gtk_ready; then
             setup_window "${original[@]}" || rc=$?
             if (( rc != 78 )); then return "$rc"; fi
             echo 'GTK display unavailable; trying the fallback picker.' >&2
@@ -1048,8 +1007,8 @@ linux_install() {
             sudo --preserve-env=DISPLAY,WAYLAND_DISPLAY,XAUTHORITY,XDG_RUNTIME_DIR,DBUS_SESSION_BUS_ADDRESS,XDG_CURRENT_DESKTOP,DESKTOP_SESSION,XDG_SESSION_TYPE,SSH_CONNECTION,SSH_TTY,RTD_BOOTSTRAP_NO_GUI,RTD_SETUP_STREAM,_GIT_PROFILE -H bash "$script" "${original[@]}" || return $?
         fi
         # GNOME stores its app grid in the user's session, never in root's.
-        if [[ -n $tools && $mode != rollback && $profile != headless && -f $live/core/rtd-app-folder.py ]] && desktop_session; then
-            python3 -I "$live/core/rtd-app-folder.py" || printf 'RTD folder setup deferred until login.\n' >&2
+        if [[ -n $tools && $mode != rollback && $profile != headless && -f $live/core/_rtd_library ]] && desktop_session; then
+            bash "$live/core/_rtd_library" --app-folder || printf 'RTD folder setup deferred until login.\n' >&2
         fi
         return 0
     fi
@@ -1071,8 +1030,7 @@ linux_install() {
     if selected desktop; then steps+=("Download Desktop Admin"); fi
     if selected themes; then steps+=("Download Theme Studio and themes"); fi
     if selected workstation; then steps+=("Download Virtualization Workstation"); fi
-    if selected themes && [[ -z $root ]]; then steps+=("Prepare Theme Studio software and GNOME extensions"); fi
-    if [[ -n $tools ]]; then steps+=("Install and register RTD tools" "Verify installation"); fi
+    if [[ -n $tools ]]; then steps+=("Prepare selected components, install and register RTD tools" "Verify installation"); fi
     if selected workstation; then steps+=("Install and verify Workstation"); fi
     if [[ $handoff != tools-only ]]; then steps+=("Configure $handoff handoff"); fi
     trap cleanup_install EXIT
@@ -1098,7 +1056,6 @@ linux_install() {
     if selected themes; then run_step checkout themes RTD-Themes "$themes_rev"; fi
     if selected workstation; then run_step checkout workstation RTD-Virtualization-Workstation main; fi
     printf 'RTD_STEP:clone:done\n'
-    if selected themes && [[ -z $root ]]; then run_step prepare_studio; fi
     if [[ -n $tools ]]; then
         if [[ $mode == repair ]]; then flags+=(--repair); fi
         if [[ $tools == core,desktop || $tools == core,themes ]]; then flags+=(--components "$tools"); fi
