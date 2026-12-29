@@ -1,4 +1,8 @@
-"""Run with python3 -B -m unittest discover -s tests. No network or sudo."""
+"""Check Setup selections, handoffs, templates and recovery without host changes.
+
+Run python3 -B -m unittest discover -s tests from RTD-Setup with Bash and Git.
+Private fixtures exercise interactive and unattended use without sudo or network.
+"""
 import os
 import shutil
 from pathlib import Path
@@ -159,7 +163,8 @@ esac
         for choice, components in (("1", ("Core",)), ("2", ("Core", "Desktop")),
                                    ("3", ("Core", "Themes")), ("4", ("Virtualization",)),
                                    ("1,3,4", ("Core", "Themes", "Virtualization")),
-                                   ("all", ("Core", "Desktop", "Themes", "Virtualization"))):
+                                   ("5", ("Core", "Tempate")),
+                                   ("all", ("Core", "Desktop", "Themes", "Tempate", "Virtualization"))):
             output = self.setup("--interactive", "--plan", answers="invalid\n" + choice + "\n")
             self.assertIn("Please select", output)
             self.assertEqual(tuple(line.split("-")[1].split()[0] for line in output.splitlines()
@@ -186,6 +191,55 @@ esac
                      ("--profile", "headless", "--components", "desktop"),
                      ("--components", "themes", "--rollback")):
             self.setup(*args, "--plan", status=2)
+
+    def test_templates_are_opt_in_and_additive(self):
+        self.assertNotIn("RTD-Tempate-Repository", self.setup("--auto", "--plan"))
+        explicit = self.setup("--components", "desktop", "--templates", "--plan")
+        self.assertIn("RTD-Desktop-Admin-Tools main", explicit)
+        self.assertIn("RTD-Tempate-Repository main", explicit)
+        self.assertNotIn("RTD-Themes", explicit)
+        choice = self.setup("--interactive", "--templates", "--plan", answers="1\n")
+        self.assertNotIn("RTD-Tempate-Repository", choice)
+        for profile in ("headless", "desktop", "vdi"):
+            plan = self.setup("--profile", profile, "--templates", "--plan")
+            self.assertIn("RTD-Tempate-Repository main", plan)
+            self.assertEqual("RTD-Themes" in plan, profile != "headless")
+        live = self.root / "opt/rtd"
+        live.mkdir(parents=True)
+        for profile, selection in (("headless", "core"), ("desktop", "core,desktop"),
+                                   ("vdi", "core,themes"), ("desktop", "core,desktop,themes")):
+            (live / ".rtd-profile").write_text(profile)
+            (live / ".rtd-components").write_text(selection)
+            added = self.setup("--auto", "--templates", "--plan")
+            self.assertIn("RTD-Tempate-Repository main", added)
+            self.assertEqual("RTD-Desktop-Admin-Tools" in added, "desktop" in selection)
+            self.assertEqual("RTD-Themes" in added, "themes" in selection)
+            (live / ".rtd-components").write_text(selection + ",templates")
+            self.assertEqual(added, self.setup("--auto", "--plan"))
+        self.setup("--templates", "--rollback", status=2)
+
+    @unittest.skipIf(os.geteuid() == 0, "tests the unprivileged setup supervisor")
+    def test_templates_sync_after_success_even_without_a_display(self):
+        live = self.root / "opt/rtd"
+        (live / "core").mkdir(parents=True)
+        (live / ".rtd-profile").write_text("headless")
+        (live / "core/_rtd_library").write_text("""case $1 in
+--sync-templates) echo "sync $EUID" ;;
+*) exit 42 ;;
+esac
+""")
+        launcher = self.sources / INSTALLER.name
+        launcher.write_text(INSTALLER.read_text().replace("live=$root/opt/rtd", 'live="$FIXTURE"'))
+        sudo = self.sources / "sudo"
+        sudo.write_text('#!/bin/bash\nexit "$OUTCOME"\n')
+        sudo.chmod(0o755)
+        for outcome in (0, 45):
+            env = dict(self.env, FIXTURE=str(live), OUTCOME=str(outcome), SSH_CONNECTION="remote",
+                       DISPLAY="", WAYLAND_DISPLAY="", PATH=str(self.sources) + ":" + os.environ["PATH"])
+            result = subprocess.run(["bash", launcher, "--auto", "--templates"], env=env,
+                                    capture_output=True, text=True, timeout=5)
+            self.assertEqual(result.returncode, outcome, result.stderr)
+            self.assertEqual(result.stdout.count(f"sync {os.geteuid()}"), int(outcome == 0))
 
     def workstation(self, branch="main"):
         repo = self.sources / "RTD-Virtualization-Workstation"

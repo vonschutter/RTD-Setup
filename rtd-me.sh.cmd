@@ -14,12 +14,13 @@ GOTO :CMDSCRIPT
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 #:: Author(s):	SLS, KLS, NB.  Buffalo Center, IA & Avarua, Cook Islands
-#:: Version:      2.00
+#:: Version:      2.01
 #:: Purpose:      Select and fetch RTD components; coordinate installation and recovery.
 #:: Value:        One workflow for the desktop, unattended guests and updates.
 #::               Live desktop installs refresh launchers as the invoking user.
 #:: Usage:        Start as the user; review --plan before privileged changes.
 #:: Examples:     bash rtd-me.sh.cmd --components core,themes --plan
+#::               bash rtd-me.sh.cmd --auto --templates  (also link the shared templates)
 #::               bash rtd-me.sh.cmd --noninteractive --profile headless
 #:: Dependencies: Bash, Git, curl, Python 3 and the selected component installers.
 # Check the source at top level: inside a function Bash can report "bash"
@@ -74,12 +75,14 @@ fi
 core_rev=main
 desktop_rev=main
 themes_rev=main
+# The upstream project spells its name "Tempate".
+templates_repo=RTD-Tempate-Repository
 owner=${_GIT_PROFILE:-vonschutter}
 
 usage() {
     cat <<'HELP'
 Usage: bash rtd-me.sh.cmd [--auto|--interactive|--noninteractive]
-       [--components core,desktop,themes,workstation] [--profile auto|headless|desktop|vdi]
+       [--templates] [--components core,desktop,themes,templates,workstation] [--profile auto|headless|desktop|vdi]
        [--handoff tools-only|oem|template] [--update|--repair|--rollback] [--plan]
        [--source-dir DIRECTORY] [--root DIRECTORY]
 No arguments: choose components in the desktop window or terminal.
@@ -87,6 +90,8 @@ No arguments: choose components in the desktop window or terminal.
 --interactive also shows the chooser with --root or --source-dir.
 --components accepts a comma-separated selection (or all). Desktop Admin
 and Theme Studio include Core. Workstation is independent and opt-in.
+--templates adds shared document templates to the saved or requested set.
+The templates component includes Core, not the other desktop applications.
 --root builds an isolated filesystem tree without package or OEM changes.
 --source-dir uses local RTD-* Git repositories instead of GitHub.
 HELP
@@ -241,7 +246,7 @@ cleanup_install() {
 normalize_selection() {
     local item key
     local -a items
-    local has_core=0 has_desktop=0 has_themes=0 has_workstation=0
+    local has_core=0 has_desktop=0 has_themes=0 has_templates=0 has_workstation=0
     key=${1,,}
     [[ $key != *$'\n'* && $key != ,* && $key != *, && $key != *,,* ]] || return 1
     IFS=' ,' read -ra items <<< "$key"
@@ -251,7 +256,8 @@ normalize_selection() {
             desktop|2) has_core=1; has_desktop=1 ;;
             themes|studio|3) has_core=1; has_themes=1 ;;
             workstation|4) has_workstation=1 ;;
-            all) has_core=1; has_desktop=1; has_themes=1; has_workstation=1 ;;
+            templates|5) has_core=1; has_templates=1 ;;
+            all) has_core=1; has_desktop=1; has_themes=1; has_templates=1; has_workstation=1 ;;
             *) return 1 ;;
         esac
     done
@@ -259,6 +265,7 @@ normalize_selection() {
     if (( has_core )); then selection=core; fi
     if (( has_desktop )); then selection+=,desktop; fi
     if (( has_themes )); then selection+=,themes; fi
+    if (( has_templates )); then selection+=,templates; fi
     if (( has_workstation )); then selection+=${selection:+,}workstation; fi
     [[ -n $selection ]]
 }
@@ -275,8 +282,9 @@ Choose what to install
   2  Desktop Admin              Graphical tools and app shortcuts
   3  Theme Studio               Wallpapers, build tools and GNOME extensions
   4  Virtualization Workstation Manage local and remote virtual machines
+  5  Document Templates         Shared RTD files in your Templates folder
 
-Desktop Admin and Theme Studio include Core. Workstation is independent.
+Desktop Admin, Theme Studio and Templates include Core. Workstation is independent.
 Choosing a new RTD set replaces previously managed components not selected.
 MENU
     while :; do
@@ -287,7 +295,7 @@ MENU
         fi
         case ${answer,,} in q|quit|cancel) return 1 ;; esac
         if normalize_selection "${answer:-$defaults}"; then return 0; fi
-        echo 'Please select one or more options from 1 to 4.' >&2
+        echo 'Please select one or more options from 1 to 5.' >&2
     done
 }
 
@@ -295,7 +303,7 @@ MENU
 choose_zenity() {
     local id result rc=0 chosen
     local -a rows=()
-    for id in core desktop themes workstation; do
+    for id in core desktop themes workstation templates; do
         chosen=FALSE
         if [[ ,$defaults, == *,"$id",* ]]; then chosen=TRUE; fi
         case $id in
@@ -303,10 +311,11 @@ choose_zenity() {
             desktop) rows+=("$chosen" desktop "Desktop Admin" "Graphical utilities") ;;
             themes) rows+=("$chosen" themes "Theme Studio" "Desktop and terminal looks") ;;
             workstation) rows+=("$chosen" workstation "Virtualization Workstation" "Manage virtual machines") ;;
+            templates) rows+=("$chosen" templates "Document Templates" "Shared templates for every account") ;;
         esac
     done
     result=$("${desktop_user[@]}" zenity --list --checklist --title='RunTime Data · RTD Setup' \
-        --text='Choose what to install. Desktop Admin and Theme Studio include Core.' \
+        --text='Choose what to install. Desktop Admin, Theme Studio and Templates include Core.' \
         --column=Install --column=ID --column=Component --column=Description --hide-column=2 \
         --print-column=2 --separator=, --width=620 --height=360 --ok-label=Continue "${rows[@]}") || rc=$?
     (( rc == 0 )) || return "$rc"
@@ -411,18 +420,24 @@ install_workstation() {
 }
 
 # Use the actual post-transaction profile (rollback can cross profiles).
-# Never run desktop commands as root, against a staging root or over SSH.
+# Only the account owner touches their XDG folders. Launcher refresh also
+# requires a local display, but template links work from an SSH terminal too.
 refresh_desktop() {
     local library=$live/core/_rtd_library action=--refresh-desktop
     [[ -z $root && -n $tools && $handoff == tools-only && -r $live/.rtd-profile ]] || return 0
-    desktop_session || return 0
-    case $(<"$live/.rtd-profile") in desktop|vdi) ;; *) return 0 ;; esac
     if (( EUID == 0 )); then
         # A regular elevated worker returns to its unprivileged supervisor.
         # Direct sudo invocations can use the same identity as the splash.
         [[ ${RTD_REFRESH_PARENT:-} != 1 && ${SUDO_UID:-0} != 0 ]] || return 0
         desktop_identity && (( ${#desktop_user[@]} )) || return 0
     fi
+    if grep -Fq -- '--sync-templates)' "$library"; then
+        if ! "${desktop_user[@]}" bash "$library" --sync-templates; then
+            echo 'RTD installed. Check your Templates folder and retry --sync-templates as your user.' >&2
+        fi
+    fi
+    desktop_session || return 0
+    case $(<"$live/.rtd-profile") in desktop|vdi) ;; *) return 0 ;; esac
     # Rollback may have restored a release with only the login action.
     if ! grep -Fq -- '--refresh-desktop)' "$library"; then action=--app-folder; fi
     printf 'Refreshing desktop launchers…\n'
@@ -645,6 +660,7 @@ class Setup(Gtk.Window):
             ("desktop", "Desktop Admin", "Graphical utilities and desktop configuration", "video-display"),
             ("themes", "Theme Studio", "Wallpapers, build tools and compatible GNOME Shell extensions", "applications-graphics"),
             ("workstation", "Virtualization Workstation", "Create and manage local and remote virtual machines", "computer"),
+            ("templates", "Document Templates", "Shared RTD documents in your Templates folder", "folder-templates"),
         ):
             button = Gtk.ToggleButton()
             button.set_active(key in defaults.split(","))
@@ -664,7 +680,7 @@ class Setup(Gtk.Window):
             self.cards.add(button)
             self.choices[key] = (button, tick)
             button.connect("toggled", self.update_selection)
-        self.note = label(self.body, "Desktop Admin and Theme Studio include Core. Workstation installs separately.", "note")
+        self.note = label(self.body, "Desktop Admin, Theme Studio and Templates include Core. Workstation is separate.", "note")
         self.note.set_margin_top(6)
         self.foot = box(self.main, "foot", 10, True)
         self.status = label(self.foot, "", "hint", True)
@@ -682,7 +698,7 @@ class Setup(Gtk.Window):
     def fit_screen(self, widget, allocation):
         style = self.get_style_context()
         self.badge.set_visible(allocation.width >= 550)
-        compact_height = 670 if self.in_fullscreen or hasattr(self, "bar") else 610
+        compact_height = 735 if self.in_fullscreen or hasattr(self, "bar") else 687
         if allocation.height < compact_height or allocation.width < Panel.WIDTH:
             style.add_class("compact")
         else:
@@ -720,9 +736,10 @@ class Setup(Gtk.Window):
     def update_selection(self, changed=None):
         core = self.choices["core"][0]
         if changed == core and not core.get_active():
-            for key in ("desktop", "themes"):
+            for key in ("desktop", "themes", "templates"):
                 self.choices[key][0].set_active(False)
-        elif changed is not None and changed.get_active() and changed in (self.choices["desktop"][0], self.choices["themes"][0]):
+        elif changed is not None and changed.get_active() and any(
+                changed is self.choices[key][0] for key in ("desktop", "themes", "templates")):
             core.set_active(True)
         self.parts = []
         for key, (button, tick) in self.choices.items():
@@ -732,7 +749,7 @@ class Setup(Gtk.Window):
             tick.set_from_icon_name("object-select-symbolic" if active else "list-add-symbolic", Gtk.IconSize.LARGE_TOOLBAR)
             tick.set_name("tick" if active else "idle")
         self.go.set_sensitive(bool(self.parts))
-        self.status.set_text(f"{len(self.parts)} of 4 selected")
+        self.status.set_text(f"{len(self.parts)} of {len(self.choices)} selected")
         removed = set(defaults.split(",")) - set(self.parts)
         if "core" in self.parts and removed and os.path.isfile(os.path.join(live, ".rtd-install.json")):
             self.hint.set_text("Unselected RTD components will be removed. Workstation is independent.")
@@ -922,7 +939,7 @@ RTD_GTK
 linux_install() {
     local root="" sources="" profile=auto handoff=tools-only mode=install noninteractive=0 plan=0
     local script live state arg show_gui=0 defer_splash=0 step=0 automatic=0 interactive=0
-    local requested="" selection="" defaults="" tools="" saved="" gui=0 rc=0
+    local requested="" selection="" defaults="" tools="" saved="" gui=0 rc=0 add_templates=0
     local -a steps=("Check system requirements") original=("$@") flags=() desktop_user=()
     script=$(readlink -e -- "${BASH_SOURCE[0]}")
     if (( $# == 0 )); then interactive=1; fi
@@ -935,6 +952,7 @@ linux_install() {
             --source-dir) sources=$(realpath -e -- "${1:?missing directory}"); shift ;;
             --auto) automatic=1; noninteractive=1 ;;
             --interactive) interactive=1 ;;
+            --templates) add_templates=1 ;;
             --components) requested=${1:?missing component list}; shift ;;
             --noninteractive) noninteractive=1 ;;
             --handoff) handoff=${1:?missing handoff}; shift; noninteractive=1 ;;
@@ -949,7 +967,7 @@ linux_install() {
     case $handoff in tools-only|oem|template) ;; *) usage >&2; return 2 ;; esac
     if (( interactive && noninteractive )) ||
        [[ $handoff != tools-only && ( $mode != install || -n $root || -n $requested ) ]] ||
-       [[ $mode == rollback && -n $requested ]]; then usage >&2; return 2; fi
+       [[ $mode == rollback && ( -n $requested || $add_templates == 1 ) ]]; then usage >&2; return 2; fi
     live=$root/opt/rtd
     state=$root/var/lib/rtd
     local requested_profile=$profile
@@ -959,8 +977,14 @@ linux_install() {
             if [[ -s $live/.rtd-components && $handoff == tools-only && $mode != rollback ]]; then
                 saved=$(<"$live/.rtd-components")
                 case "$profile:$saved" in
-                    headless:core|desktop:core,desktop|desktop:core,themes|desktop:core,desktop,themes|\
-                    vdi:core,desktop|vdi:core,themes|vdi:core,desktop,themes) ;;
+                    headless:core|headless:core,templates) ;;
+                    desktop:core,templates|vdi:core,templates) ;;
+                    desktop:*|vdi:*)
+                        case ${saved%,templates} in
+                            core,desktop|core,themes|core,desktop,themes) ;;
+                            *) echo "Invalid saved components. Specify --profile explicitly." >&2; return 2 ;;
+                        esac
+                        ;;
                     *) echo "Invalid saved components. Specify --profile explicitly." >&2; return 2 ;;
                 esac
             fi
@@ -972,7 +996,7 @@ linux_install() {
         fi
     fi
     case $profile in
-        headless) defaults=core ;;
+        headless) defaults=${saved:-core} ;;
         desktop|vdi) defaults=${saved:-core,desktop,themes} ;;
         *) usage >&2; return 2 ;;
     esac
@@ -982,6 +1006,17 @@ linux_install() {
         desktop_identity || gui=0
     fi
 
+    if (( add_templates )); then
+        # --templates is additive; --components remains an explicit replacement.
+        if [[ -n $requested ]]; then
+            # A picker re-launch already carries the user's final choices.
+            if (( ! interactive )); then requested+=,templates; fi
+        else
+            normalize_selection "$defaults,templates"
+            defaults=$selection
+            selection=""
+        fi
+    fi
     if [[ -n $requested ]]; then
         normalize_selection "$requested" || { echo 'Invalid component selection.' >&2; usage >&2; return 2; }
     elif (( interactive )); then
@@ -1013,7 +1048,7 @@ linux_install() {
     tools=${selection%,workstation}
     if [[ $tools == workstation ]]; then tools=""; fi
     if [[ -n $requested || $interactive == 1 ]]; then
-        if [[ $tools == core ]]; then
+        if [[ $tools == core || ( $tools == core,templates && $profile == headless ) ]]; then
             profile=headless
         elif [[ $profile != vdi ]]; then
             profile=desktop
@@ -1024,7 +1059,8 @@ linux_install() {
     fi
     # A custom set may lack the bundle manager or theme assets used by
     # the legacy OEM menus. Only explicit full profiles enter those menus.
-    if [[ -n $root || -n $requested || $interactive == 1 || $tools == core,desktop || $tools == core,themes ]]; then
+    if [[ -n $root || -n $requested || $interactive == 1 || $tools == *,templates ||
+          $tools == core,desktop || $tools == core,themes ]]; then
         noninteractive=1
     fi
     if [[ -n $tools ]]; then printf 'RTD %s: %s (%s, %s)\n' "$mode" "$live" "$profile" "$handoff"; fi
@@ -1034,6 +1070,7 @@ linux_install() {
             if selected core; then echo "RTD-Core-Admin-Tools $core_rev"; fi
             if selected desktop; then echo "RTD-Desktop-Admin-Tools $desktop_rev"; fi
             if selected themes; then echo "RTD-Themes $themes_rev"; fi
+            if selected templates; then echo "$templates_repo main"; fi
             if selected workstation; then echo "RTD-Virtualization-Workstation (main or upstream default)"; fi
         fi
         return 0
@@ -1067,6 +1104,7 @@ linux_install() {
     if selected core; then steps+=("Download Core Admin"); fi
     if selected desktop; then steps+=("Download Desktop Admin"); fi
     if selected themes; then steps+=("Download Theme Studio and themes"); fi
+    if selected templates; then steps+=("Download document templates"); fi
     if selected workstation; then steps+=("Download Virtualization Workstation"); fi
     if [[ -n $tools ]]; then steps+=("Prepare selected components, install and register RTD tools" "Verify installation"); fi
     if selected workstation; then steps+=("Install and verify Workstation"); fi
@@ -1092,11 +1130,12 @@ linux_install() {
     if selected core; then run_step checkout core RTD-Core-Admin-Tools "$core_rev"; fi
     if selected desktop; then run_step checkout desktop RTD-Desktop-Admin-Tools "$desktop_rev"; fi
     if selected themes; then run_step checkout themes RTD-Themes "$themes_rev"; fi
+    if selected templates; then run_step checkout templates "$templates_repo" main; fi
     if selected workstation; then run_step checkout workstation RTD-Virtualization-Workstation main; fi
     printf 'RTD_STEP:clone:done\n'
     if [[ -n $tools ]]; then
         if [[ $mode == repair ]]; then flags+=(--repair); fi
-        if [[ $tools == core,desktop || $tools == core,themes ]]; then flags+=(--components "$tools"); fi
+        flags+=(--components "$tools")
         run_step python3 -I "$stage/core/core/rtd_install.py" --root "${root:-/}" --profile "$profile" \
             --stage "$stage" --installer "$stage/rtd-me.sh.cmd" "${flags[@]}"
         run_step verify_install

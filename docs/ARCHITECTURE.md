@@ -23,9 +23,11 @@ flowchart TD
     Tools --> Core["Core: read selected component plans"]
     Core --> Desktop["Desktop: declarative layout and commands"]
     Core --> Themes["Themes: shared asset installer"]
+    Core --> Templates["Templates: tracked documents only"]
     Core -->|Core only| Publish["Core: activate, register and verify"]
     Desktop --> Publish
     Themes --> Publish
+    Templates --> Publish
     Tools -->|Workstation selected| VM["Workstation runs its own installer"]
     Publish --> Handoff{"Guest handoff?"}
     Handoff -->|Tools only| Done["Ready for use"]
@@ -34,6 +36,7 @@ flowchart TD
 
 - **Try it first:** run `bash rtd-me.sh.cmd --plan`. A plan does not fetch components or change the machine. The desktop interface passes choices to the worker, not arbitrary terminal commands.
 - **Core** provides the shared commands. **Desktop Admin** and **Theme Studio** each need Core but not one another. A fresh desktop or VDI profile normally includes all three. Headless selects Core alone.
+- **Document Templates** adds a data-only checkout to either profile. Core publishes tracked files from `Templates/` under `/opt/rtd/templates` and registers a per-user XDG login action. Setup calls that same action as the original user after a live tools-only installation, including over SSH. Neither an isolated build nor a privileged worker edits a user's home. See [Document Templates](GETTING_STARTED.md#document-templates).
 - **Workstation** is optional and independent. If selected alongside Core, it installs after Core verifies. A Workstation failure does not roll back an already verified Core installation.
 - **Updates** follow the selected projects' current branches. Setup checks the Git objects, branch and checkout. Recorded revisions identify installed content; they are not pins. Workstation supports its existing default branch. The repositories are trusted software sources, not a sandbox.
 
@@ -76,7 +79,7 @@ sequenceDiagram
 
 | What to inspect | Meaning |
 |---|---|
-| `/opt/rtd/.rtd-components` | Saved Core, Desktop and Themes selection. Changing it can remove previously selected components. |
+| `/opt/rtd/.rtd-components` | Saved Core, Desktop, Themes and Templates selection. Changing it can remove previously selected components. |
 | `/opt/rtd/.rtd-profile` | Headless, desktop or VDI behavior. |
 | `/opt/rtd/.rtd-install.json` | Component revisions, file and asset hashes, and the saved registration plan. Back up intentional changes before repair. |
 | `/opt/.rtd-pending` | Activation journal used for recovery. Do not remove it manually. |

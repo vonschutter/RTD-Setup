@@ -19,7 +19,7 @@ After installation, look for **RTD** in your applications menu. For a first look
 ```mermaid
 flowchart LR
     Choose["Choose tools"] --> Prepare["Check requirements and fetch sources"]
-    Prepare --> Plans["Desktop manifest and Themes installer when selected"]
+    Prepare --> Plans["Optional Desktop, Themes and document templates"]
     Prepare -->|Core only| Core["Core: stage, activate and register"]
     Plans --> Core
     Prepare -->|Optional| VM["Workstation: separate installer"]
@@ -37,7 +37,9 @@ On Linux, run Setup without options to choose your tools. It suggests a starting
 | Headless | [Core](https://github.com/vonschutter/RTD-Core-Admin-Tools) | Commands in `/usr/local/bin`, including Simple Support, VM Tool, macOS KVM, Ventoy and User Backup |
 | Desktop or VDI | Core + [Desktop](https://github.com/vonschutter/RTD-Desktop-Admin-Tools) + [Themes](https://github.com/vonschutter/RTD-Themes) | The same commands plus desktop utilities, theme files and application-menu shortcuts |
 
-You can select **Desktop Admin** and **Theme Studio** separately. Both include **Core Admin**. **Virtualization Workstation** is optional and can also be installed on its own.
+You can select **Desktop Admin**, **Theme Studio** and **Document Templates** separately. Each includes **Core Admin**. **Virtualization Workstation** is optional and can also be installed on its own.
+
+**Document Templates** adds a shared [collection of project plans, calculators, diagrams and other starting points](https://github.com/vonschutter/RTD-Tempate-Repository) to your file manager’s Templates folder. Everyone uses the same originals; your own templates stay in place. See [how the link works](docs/GETTING_STARTED.md#document-templates).
 
 ![RTD Setup component picker](docs/images/components.png)
 
@@ -54,10 +56,14 @@ bash ./rtd-me.sh.cmd
 
 The GTK installer opens full screen with a centered selection panel. Press **Esc** to switch to a window without losing your choices, or **F11** to toggle full screen. Click the components you want, then **Install**. Over SSH, enter numbers separated by commas, press Enter to accept the suggestion, or type `q` to cancel.
 
-To skip Setup questions, use **one** of these commands. The first accepts the suggested selection. The second explicitly includes all four components:
+To skip Setup questions, choose one of these commands:
 
 ```bash
+# Keep the saved selection or use this computer's defaults
 bash ./rtd-me.sh.cmd --auto
+# Add Document Templates without removing other selected RTD tools
+bash ./rtd-me.sh.cmd --auto --templates
+# Select all five components, including Virtualization Workstation
 bash ./rtd-me.sh.cmd --auto --components all
 ```
 

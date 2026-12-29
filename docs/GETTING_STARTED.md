@@ -26,6 +26,7 @@ The GTK installer starts full screen. Press **Esc** to switch to a window, for e
 2. **Desktop Admin** adds graphical utilities and includes Core.
 3. **Theme Studio** adds the theme application and assets and includes Core. You don't need the rest of Desktop Admin.
 4. **Virtualization Workstation** installs separately. Choose it alone to leave your current RTD tools untouched, or include it with any combination above.
+5. **Document Templates** adds the shared template collection and includes Core. It does not require Desktop Admin or Theme Studio.
 
 **Changing the RTD selection replaces the managed set.** For example, switching from the full desktop to Core and Theme Studio removes the managed Desktop Admin files and shortcuts. Normal updates and repairs remember the new selection. Unchecking Workstation does not uninstall it.
 
@@ -35,21 +36,24 @@ The GTK window highlights the active step, checks off finished steps and shows l
 
 ### Automation and previews
 
-Use `--auto` to accept the saved RTD selection or the detected profile. Workstation is opt-in. You may still need to authenticate with the operating system. For example:
+Use `--auto` to accept the saved RTD selection or the detected profile. Workstation and Document Templates are opt-in. You may still need to authenticate with the operating system. For example:
 
 ```bash
 # Preview without installing anything
 bash rtd-me.sh.cmd --auto --components desktop,themes --plan
 # Install Core and Theme Studio, without Desktop Admin
 bash rtd-me.sh.cmd --auto --components themes
-# Install all four
+# Add templates to the saved selection or the default profile
+bash rtd-me.sh.cmd --auto --templates
+# Install all five
 bash rtd-me.sh.cmd --auto --components all
 ```
 
 | Option | Effect |
 | --- | --- |
 | `--auto` | No Setup or OEM questions. Retry failed downloads up to twice, then return an error. |
-| `--components LIST` | Comma-separated `core`, `desktop`, `themes`, `workstation`, or `all`. An explicit list skips the picker. |
+| `--components LIST` | Comma-separated `core`, `desktop`, `themes`, `workstation`, `templates`, or `all`. An explicit list skips the picker. |
+| `--templates` | Add Document Templates to the requested or saved selection (otherwise the profile defaults). With `--interactive`, preselect the card. |
 | `--interactive` | Request the picker and retry prompts with other options such as `--root`. Use `--interactive --plan` for a terminal preview. |
 | `--plan` | Print the proposed installation without requesting privileges or fetching components. |
 | `--profile auto` | Preserve the saved profile or detect an installed desktop. The terminal environment alone does not determine the profile. |
@@ -62,10 +66,20 @@ bash rtd-me.sh.cmd --auto --components all
 | `--update` | Fetch the current `main` branch of each selected component without replaying first-login workflows. |
 | `--repair` | Replace modified managed files after you have saved your changes. |
 | `--rollback` | Restore the previous installation and registrations without fetching new repositories. |
-| `--source-dir PATH` | Use selected sibling repositories RTD-Core-Admin-Tools, RTD-Desktop-Admin-Tools and RTD-Themes at their local `main` tips. For Workstation use RTD-Virtualization-Workstation or RTD Virtualization Workstation. |
+| `--source-dir PATH` | Use selected sibling repositories RTD-Core-Admin-Tools, RTD-Desktop-Admin-Tools, RTD-Themes and RTD-Tempate-Repository at their local `main` tips. For Workstation use RTD-Virtualization-Workstation or RTD Virtualization Workstation. |
 | `--root PATH` | Test in a private filesystem root with its own opt, usr and var directories, no sudo, package installation or OEM actions. Not a relocatable boot image. |
 
 The picker installs tools only. To open the original additional configuration menus, run `bash rtd-me.sh.cmd --profile desktop` or `--profile headless` from a terminal. VM and OEM handoffs continue to use full profiles.
+
+### Document Templates
+
+Select **Document Templates** or run `bash rtd-me.sh.cmd --auto --templates` to add the collection. Use `--components templates` only if you want **Core and Templates instead of the current selection**. For a full desktop without Workstation, use `--components desktop,themes,templates`. The similarly named `--handoff template` prepares VM images; it does not select documents.
+
+Setup installs the [repository’s Templates folder](https://github.com/vonschutter/RTD-Tempate-Repository/tree/main/Templates) once under `/opt/rtd/templates`. Open **Templates → RTD** in your file manager, or use **New Document** if your file manager supports it. Make your own copy to edit; updates replace the managed originals.
+
+Setup creates the link for the invoking user, and an XDG desktop login action does the same for other accounts. RTD reads `XDG_TEMPLATES_DIR` from the account’s `user-dirs.dirs` in the XDG configuration directory, normally `~/.config`. It defaults to `~/Templates` if no location is set and respects a disabled folder pointing to home. If you already have an item named `RTD`, the link uses `RTD Templates` instead. Neither name is overwritten.
+
+If you change your Templates location, sign in again or run `bash /opt/rtd/core/_rtd_library --sync-templates` **without sudo**. This also cleans up RTD’s own link after deselection. A test installation using `--root` never writes to the caller’s home.
 
 ### Workstation installation
 
@@ -150,6 +164,6 @@ Inspect the result in `~/.cache/rtd-test-root/opt/rtd`. To update the **live** i
 
 ## Publishing changes
 
-Push tested changes directly to `main` in the affected repository. The installer and `rtd-self-update` follow `main` for Core, Desktop and Themes, so publishing a component does not require an installer edit or tag. Publish compatible component changes before an installer change that needs them.
+Push tested changes directly to `main` in the affected repository. The installer and `rtd-self-update` follow `main` for Core, Desktop, Themes and Templates, so publishing a component does not require an installer edit or tag. Publish compatible component changes before an installer change that needs them.
 
 `--plan` shows the branches without contacting GitHub. The update log and `/opt/rtd/.rtd-install.json` record the exact commits fetched. These records do not constrain the next update. Use `rtd-self-update --rollback` to restore the previous local installation without fetching anything.
