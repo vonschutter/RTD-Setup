@@ -39,6 +39,8 @@ On Linux, run Setup without options to choose your tools. It suggests a starting
 
 You can select **Desktop Admin**, **Theme Studio Plus!** and **Document Templates** separately. Each includes **Core Admin**. **Virtualization Workstation** is optional and can also be installed on its own.
 
+**OEM usability tweaks** is optional. On GNOME it sets familiar window controls, adds a dock if needed and shows a message of the day in new interactive shells. It leaves the terminal colors, font and prompt alone. [What changes and when](docs/GETTING_STARTED.md#oem-usability-tweaks).
+
 **Document Templates** adds a shared [collection of project plans, calculators, diagrams and other starting points](https://github.com/vonschutter/RTD-Tempate-Repository) to your file manager’s Templates folder. Everyone uses the same originals; your own templates stay in place. See [how the link works](docs/GETTING_STARTED.md#document-templates).
 
 ![RTD Setup component picker](docs/images/components.png)
@@ -63,7 +65,9 @@ To skip Setup questions, choose one of these commands:
 bash ./rtd-me.sh.cmd --auto
 # Add Document Templates without removing other selected RTD tools
 bash ./rtd-me.sh.cmd --auto --templates
-# Select all five components, including Virtualization Workstation
+# Add GNOME usability defaults and a greeting to the saved selection
+bash ./rtd-me.sh.cmd --auto --oem-tweaks
+# Select all five software components, without opting in to personal settings
 bash ./rtd-me.sh.cmd --auto --components all
 ```
 

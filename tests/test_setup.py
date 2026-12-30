@@ -209,6 +209,17 @@ esac
                      ("--components", "themes", "--rollback")):
             self.setup(*args, "--plan", status=2)
 
+    def test_oem_preferences_require_explicit_selection(self):
+        for options in (("--profile", "desktop"), ("--components", "all")):
+            self.assertNotIn("OEM usability:", self.setup("--auto", *options, "--plan"))
+        for options, answer in ((("--interactive",), "6\n"), (("--components", "tweaks"), ""),
+                                (("--auto", "--oem-tweaks", "--templates"), "")):
+            output = self.setup(*options, "--plan", answers=answer)
+            self.assertIn("OEM usability:", output)
+            self.assertIn("RTD-Desktop-Admin-Tools main", output)
+        self.setup("--profile", "headless", "--oem-tweaks", "--plan", status=2)
+        self.setup("--rollback", "--oem-tweaks", "--plan", status=2)
+
     def test_templates_are_opt_in_and_additive(self):
         self.assertNotIn("RTD-Tempate-Repository", self.setup("--auto", "--plan"))
         explicit = self.setup("--components", "desktop", "--templates", "--plan")

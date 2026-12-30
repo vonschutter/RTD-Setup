@@ -27,6 +27,7 @@ The GTK installer starts full screen. Press **Esc** to switch to a window, for e
 3. **Theme Studio Plus!** adds the theme application and assets and includes Core. You don't need the rest of Desktop Admin.
 4. **Virtualization Workstation** installs separately. Choose it alone to leave your current RTD tools untouched, or include it with any combination above.
 5. **Document Templates** adds the shared template collection and includes Core. It does not require Desktop Admin or Theme Studio Plus!
+6. **OEM usability tweaks** includes Desktop Admin and Core. This is a separate opt-in, not part of `all`.
 
 **Changing the RTD selection replaces the managed set.** For example, switching from the full desktop to Core and Theme Studio Plus! removes the managed Desktop Admin files and shortcuts. Normal updates and repairs remember the new selection. Unchecking Workstation does not uninstall it.
 
@@ -36,7 +37,7 @@ The GTK window highlights the active step, checks off finished steps and shows l
 
 ### Automation and previews
 
-Use `--auto` to accept the saved RTD selection or the detected profile. Workstation and Document Templates are opt-in. You may still need to authenticate with the operating system. For example:
+Use `--auto` to accept the saved RTD selection or the detected profile. Workstation, Document Templates and OEM usability tweaks are opt-in. You may still need to authenticate with the operating system. For example:
 
 ```bash
 # Preview without installing anything
@@ -45,14 +46,15 @@ bash rtd-me.sh.cmd --auto --components desktop,themes --plan
 bash rtd-me.sh.cmd --auto --components themes
 # Add templates to the saved selection or the default profile
 bash rtd-me.sh.cmd --auto --templates
-# Install all five
+# Install all five software components without changing personal preferences
 bash rtd-me.sh.cmd --auto --components all
 ```
 
 | Option | Effect |
 | --- | --- |
 | `--auto` | No Setup or OEM questions. Retry failed downloads up to twice, then return an error. |
-| `--components LIST` | Comma-separated `core`, `desktop`, `themes`, `workstation`, `templates`, or `all`. An explicit list skips the picker. |
+| `--components LIST` | Comma-separated `core`, `desktop`, `themes`, `workstation`, `templates`, `tweaks`, or `all`. An explicit list skips the picker. |
+| `--oem-tweaks` | Add Desktop Admin and the GNOME usability option to the requested or saved selection. |
 | `--templates` | Add Document Templates to the requested or saved selection (otherwise the profile defaults). With `--interactive`, preselect the card. |
 | `--interactive` | Request the picker and retry prompts with other options such as `--root`. Use `--interactive --plan` for a terminal preview. |
 | `--plan` | Print the proposed installation without requesting privileges or fetching components. |
@@ -82,6 +84,21 @@ bash rtd-me.sh.cmd --auto --components core,desktop,themes --profile vdi --hando
 ```
 
 For the default **Base command-line tools** bundle, open **OEM Software Bundles → Administration**, or preview it on a server with `rtd-software plan-bundle ADM:_Base_CLI`. To install just this bundle use `sudo rtd-software install-bundle ADM:_Base_CLI`. It includes btop, Vim, 7-Zip, zip, archive readers, SSH and file transfer tools. Installing Core alone does not run the desktop software bundle selection.
+
+### OEM usability tweaks
+
+Choose the card, enter option **6** in the terminal, or run:
+
+```bash
+bash rtd-me.sh.cmd --auto --oem-tweaks --plan
+bash rtd-me.sh.cmd --auto --oem-tweaks
+```
+
+On GNOME desktops, Setup checks the GMenu 3 introspection library used by ArcMenu and Apps Menu even if you leave this card unchecked. After installing a missing library or extension, sign out and back in so GNOME Shell can see it.
+
+With the option selected, Setup reuses Ubuntu Dock or Dash to Dock. It avoids stacking another dock on an enabled panel. The settings include adaptive mouse acceleration, week numbers, standard window buttons, right-click resizing, normal volume limits and workspaces on all monitors. Bash or Zsh shows a message of the day and an RTD quote before the first interactive prompt. No Starship preset, terminal color or font is selected.
+
+Settings run as the signed-in user, or at first GNOME sign-in for a guest image. They run once per account so updates preserve subsequent choices. Deselecting the card removes the login action, not personal changes. Use **OEM Tweaks** to change individual settings, including the greeting. Use **Theme Studio Plus! → Terminal** for deliberate terminal styling.
 
 ### Document Templates
 
