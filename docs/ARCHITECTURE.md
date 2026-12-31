@@ -117,6 +117,8 @@ flowchart TD
     Login --> Apply["Enable only the needed layout and apply user settings"]
 ```
 
+Both modes put Studio in `/opt/rtd/themes/modules/Theme-Studio/` and generated icons, sounds and their receipt in `/opt/rtd/themes/assets/`. The command and desktop launcher point to the same module. Setup manages updates and rollback when Themes is part of an RTD installation.
+
 Setup never maintains a second list of application packages or calls the standalone bootstrap. Core uses the [component contract](https://github.com/vonschutter/RTD-Core-Admin-Tools/blob/main/docs/DEPLOYMENT.md#component-installation-interface); the [Themes installer](https://github.com/vonschutter/RTD-Themes/blob/main/modules/installer/install.py) owns the same preparation for both modes. The [shared provisioner](https://github.com/vonschutter/RTD-Themes/blob/main/modules/Theme-Studio/install_support.py) prepares User Themes, Dash to Panel and Dash to Dock. A missing compatible online release does not strand a VM installer. The desktop can retry the missing extension when you choose a look. A missing required build tool is reported before Core replaces its tree. Packages and extensions are system prerequisites, not part of the selected appearance.
 
 The [wallpaper renderer](https://github.com/vonschutter/RTD-Themes/blob/main/modules/Theme-Studio/wallpaper_catalog.py) describes the installed files to GNOME. Core registers the catalog, backgrounds link, Plasma links and generated icon themes with the same journal as its shortcuts. For the visual checks, see [Verify Theme Studio](GETTING_STARTED.md#verify-theme-studio-after-installation).

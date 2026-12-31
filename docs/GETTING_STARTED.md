@@ -139,14 +139,14 @@ Desktop users can find the graphical shortcuts together under **RTD** in the app
 
 ![GNOME Extensions after installation with all three system extensions available and disabled](images/gnome-extensions.png)
 
-3. Open **RTD → Theme Studio Plus!** without sudo. For a read-only dependency check on a managed installation, run:
+3. Open **RTD → Theme Studio Plus!** without sudo. For a read-only dependency check on either installation, run:
 
 ```bash
-python3 -I -B /opt/rtd/modules/Theme-Studio/install_support.py --check
+python3 -I -B /opt/rtd/themes/modules/Theme-Studio/install_support.py --check
 ```
 
 4. If an extension could not be fetched, reconnect to the network. Retry with `rtd-theme-studio --setup-dependencies` or select your look in Studio to retry for just your account. RTD never installs an incompatible Shell release or forces a layout. Per-user extensions can take priority over system installations.
-5. Check the installed icon list in `/opt/rtd/theme-assets/receipt.json` and the links under `/usr/share/icons`. If wallpapers are absent, check `/usr/share/backgrounds/RTD` and `/usr/share/gnome-background-properties/rtd-themes.xml`. Older installations may already list some photos in `oem-backgrounds.xml`. Run `rtd-self-update` for current managed installations; avoid editing generated files. For standalone Themes installations, use [the standalone installer](https://github.com/vonschutter/RTD-Themes#install-rtd-themes).
+5. Check the installed icon list in `/opt/rtd/themes/assets/receipt.json` and the links under `/usr/share/icons`. If wallpapers are absent, check `/usr/share/backgrounds/RTD` and `/usr/share/gnome-background-properties/rtd-themes.xml`. Older installations may already list some photos in `oem-backgrounds.xml`. Run `rtd-self-update` for current managed installations; avoid editing generated files. For standalone Themes installations, use [the standalone installer](https://github.com/vonschutter/RTD-Themes#install-rtd-themes).
 
 <a id="try-theme-studio"></a>
 
@@ -157,7 +157,7 @@ On a **desktop or VDI** installation, open **RTD → Theme Studio Plus!** or run
 - For a different desktop layout, open **OS Look**. To keep the layout and change the wallpaper and colors, open **Plus!**.
 - For a segmented prompt, open **Terminal**, select your terminal and shell, then choose **Starship · Titus Rounded** or **Starship · Titus Sharp**. Click **Apply terminal theme** and open a new terminal window. **Undo terminal change** reverses the last terminal change independently of the desktop.
 
-If the prompts are missing, close Studio and run `rtd-self-update`. Check for both IDs with `rtd-theme-studio list terminal --search titus`, then reopen Studio. See [the prompts in Bash](https://github.com/vonschutter/RTD-Themes/blob/main/GALLERY.md#titus-prompts) or [troubleshoot fonts and shell settings](https://github.com/vonschutter/RTD-Themes/blob/main/modules/Theme-Studio/README.md#terminal-troubleshooting).
+If the prompts are missing, close Studio and run `rtd-self-update`. Check for both IDs with `rtd-theme-studio list terminal --search titus`, then reopen Studio. See [the prompts in Bash](https://github.com/vonschutter/RTD-Themes/blob/main/doc/GALLERY.md#titus-prompts) or [troubleshoot fonts and shell settings](https://github.com/vonschutter/RTD-Themes/blob/main/modules/Theme-Studio/README.md#terminal-troubleshooting).
 
 ## Try Simple Support
 
