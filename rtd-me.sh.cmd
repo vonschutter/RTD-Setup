@@ -14,10 +14,11 @@ GOTO :CMDSCRIPT
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 #:: Author(s):	SLS, KLS, NB.  Buffalo Center, IA & Avarua, Cook Islands
-#:: Version:      2.02
+#:: Version:      2.03
 #:: Purpose:      Select and fetch RTD components; coordinate installation and recovery.
 #:: Value:        One workflow for the desktop, unattended guests and updates.
 #::               Live desktop installs refresh launchers as the invoking user.
+#::               Retry public Git downloads without credentials, never installation steps.
 #:: Usage:        Start as the user; review --plan before privileged changes.
 #:: Examples:     bash rtd-me.sh.cmd --components core,themes --plan
 #::               bash rtd-me.sh.cmd --auto --oem-tweaks  (opt in to GNOME preferences)
@@ -345,8 +346,12 @@ run_step() {
         if [[ $1 == install_workstation && -n $tools ]]; then
             echo 'The selected RTD tools are already installed. Only Workstation needs attention.' >&2
         fi
-        if (( automatic && attempt < 3 )) && [[ $1 == checkout ]]; then
+        if [[ $1 == checkout && -z $sources && $attempt -ge 3 ]]; then
+            printf 'Could not fetch or verify %s. No GitHub login is needed. Check GitHub access and the repository address, then retry.\n' "$3" >&2
+        fi
+        if [[ $1 == checkout && ( -z $sources || $automatic == 1 ) ]] && (( attempt < 3 )); then
             printf 'Retrying download (%d/3)…\n' "$((attempt + 1))"
+            if [[ -z $sources ]]; then echo 'The public RTD download does not require a GitHub login.' >&2; fi
             sleep "$attempt"
         elif (( interactive )); then
             if (( show_gui )); then
@@ -370,7 +375,7 @@ run_step() {
 
 checkout() {
     local component=$1 repo=$2 branch=$3 url directory revision refs
-    local -a options=(--quiet)
+    local -a options=(--quiet) fetch=(git)
     directory=$stage/$component
     url="https://github.com/$owner/$repo.git"
     if [[ -n $sources ]]; then
@@ -378,11 +383,14 @@ checkout() {
         if [[ $component == workstation && ! -e $url && -d $sources/RTD\ Virtualization\ Workstation ]]; then
             url="$sources/RTD Virtualization Workstation"
         fi
+    else
+        # GIT_TERMINAL_PROMPT alone still permits GUI askpass and credential helpers.
+        fetch=(env GIT_TERMINAL_PROMPT=0 GIT_ASKPASS= git -c credential.helper=)
     fi
     # Workstation is a separate project. Prefer main, but its upstream still
     # advertises master. Never substitute a tag or another arbitrary branch.
     if [[ $component == workstation ]]; then
-        refs=$(git ls-remote --symref -- "$url" HEAD refs/heads/main) || return 1
+        refs=$("${fetch[@]}" ls-remote --symref -- "$url" HEAD refs/heads/main) || return 1
         if ! grep -q $'\trefs/heads/main$' <<< "$refs" && grep -q $'^ref: refs/heads/master\tHEAD$' <<< "$refs"; then
             branch=master
         fi
@@ -391,7 +399,7 @@ checkout() {
     printf 'Fetching %s (%s)\n' "$repo" "$branch"
     # This directory belongs only to this attempt, under the private fetch tree.
     if [[ -e $directory ]]; then rm -r -- "$directory" || return 1; fi
-    git clone "${options[@]}" --depth 1 --no-local --single-branch --no-tags --branch "$branch" \
+    "${fetch[@]}" clone "${options[@]}" --depth 1 --no-local --single-branch --no-tags --branch "$branch" \
         -- "$url" "$directory" || return 1
     revision=$(git -C "$directory" rev-parse --verify "refs/remotes/origin/$branch^{commit}") || return 1
     if [[ $(git -C "$directory" rev-parse HEAD) != "$revision" ]] ||

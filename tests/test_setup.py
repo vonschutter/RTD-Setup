@@ -310,6 +310,27 @@ echo test > "$menu/rtd-vw.desktop"
         self.assertNotIn("Installation complete", output)
         self.assertIn("Failed: Install and verify Workstation", output)
 
+    def test_update_retries_public_download_without_git_prompts_or_publication(self):
+        git = self.sources / "git"
+        git.write_text("""#!/bin/bash
+[[ $GIT_TERMINAL_PROMPT == 0 && -v GIT_ASKPASS && -z $GIT_ASKPASS ]] || exit 91
+[[ $1 == -c && $2 == credential.helper= && $3 == clone ]] || exit 92
+echo attempted >> "$ATTEMPTS"
+mkdir "${!#}" || exit 93
+exit 128
+""")
+        git.chmod(0o755)
+        attempts = self.sources / "attempts"
+        result = subprocess.run(["bash", INSTALLER, "--root", self.root, "--update", "--components", "core"],
+                                env=dict(self.env, PATH=f"{self.sources}:" + os.environ["PATH"],
+                                         ATTEMPTS=str(attempts), GIT_ASKPASS="must-not-run"),
+                                capture_output=True, text=True, timeout=15, stdin=subprocess.DEVNULL)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(attempts.read_text().splitlines(), ["attempted"] * 3)
+        self.assertIn("No GitHub login is needed", result.stderr)
+        self.assertFalse((self.root / "opt/rtd").exists())
+        self.assertFalse(list((self.root / "opt").glob(".rtd-fetch.*")))
+
     def test_auto_retries_missing_source_but_stops(self):
         output = self.setup("--auto", status=1)
         self.assertEqual(output.count("Fetching RTD-Core-Admin-Tools"), 3)
