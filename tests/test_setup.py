@@ -1,3 +1,16 @@
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+#::  test_setup.py // Linux
+#:: Author(s):    RTD team
+#:: Version:      Repository revision
+#::
+#:: Purpose:      Check Setup contention, selections, handoffs, templates and recovery without host
+#::               changes.
+#:: Value:        Catch regressions in component selection and recovery before deployment.
+#:: Usage:        Run from the checkout as a normal user, without sudo.
+#:: Examples:     python3 -B -m unittest discover -s tests -p test_setup.py
+#:: Dependencies: Python 3 unittest and the local RTD checkout; Bash for shell fixtures.
+#:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
 """Check Setup contention, selections, handoffs, templates and recovery without host changes.
 
 Run python3 -B -m unittest discover -s tests from RTD-Setup with Bash and Git.
@@ -17,6 +30,7 @@ INSTALLER = Path(__file__).resolve().parents[1] / "rtd-me.sh.cmd"
 
 class InstallerTests(unittest.TestCase):
     def setUp(self):
+        # Create local component repositories and a disposable installation root.
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.sources = Path(temp.name)
@@ -24,6 +38,7 @@ class InstallerTests(unittest.TestCase):
         self.env = dict(os.environ, RTD_BOOTSTRAP_NO_GUI="1")
 
     def setup(self, *args, answers="", status=0):
+        # Run Setup against the local component fixtures.
         result = subprocess.run(["bash", INSTALLER, "--root", self.root, "--source-dir",
                                  self.sources, *args], env=self.env, input=answers,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -31,7 +46,34 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(result.returncode, status, result.stdout)
         return result.stdout
 
+    def test_progress_only_decorates_interactive_output(self):
+        # Exercise the actual progress renderer without opening the picker or installing.
+        source = INSTALLER.read_text()
+        render = source[source.index("progress() {"):source.index("cleanup_install() {")]
+        script = render + '\nsteps=(Check); viewer_pid=; progress 0; progress 1'
+        plain = "[  0%] Step 1 of 1: Check\n[100%] Installation complete\n"
+        env = dict(self.env, TERM="xterm", NO_COLOR="")
+        captured = subprocess.check_output(["bash", "-c", script], env=env, text=True)
+        self.assertEqual(captured, plain)
+
+        for term, no_color in (("xterm", ""), ("xterm", "1"), ("dumb", "")):
+            master, slave = os.openpty()
+            try:
+                subprocess.run(["bash", "-c", script], check=True, stdout=slave,
+                               env=dict(env, TERM=term, NO_COLOR=no_color))
+                output = os.read(master, 4096).decode().replace("\r\n", "\n")
+            finally:
+                os.close(master)
+                os.close(slave)
+            if no_color or term == "dumb":
+                self.assertEqual(output, plain)
+            else:
+                self.assertIn("\033[1;36m▶ ", output)
+                self.assertIn("\033[1;32m✓ ", output)
+                self.assertEqual(output.count("\033[0m"), 2)
+
     def test_setup_artwork_is_verified_before_use(self):
+        # Compare a known-good installer icon with a modified copy in a private directory.
         images = self.sources / "docs/images"
         images.mkdir(parents=True)
         icon = images / "rtd-setup.svg"
@@ -39,6 +81,7 @@ class InstallerTests(unittest.TestCase):
         shutil.copy(INSTALLER.parent / "docs/images/runtime-data.png", images)
         source = INSTALLER.read_text()
         functions = source[source.index("setup_artwork() {"):source.index("stop_splash() {")]
+
         for valid in (True, False):
             if not valid:
                 icon.write_text("changed")
@@ -55,10 +98,12 @@ prepare_theme gtk-3.0
 
     @unittest.skipIf(os.geteuid() == 0, "exercises the user-side sudo handoff")
     def test_no_arguments_choose_before_elevation(self):
+        # Cancel without running sudo, then verify the exact selection handed to the elevated worker.
         sudo = self.sources / "sudo"
         sudo.write_text('#!/bin/bash\nprintf "handoff: %s\\n" "$*"\nexit 45\n')
         sudo.chmod(0o755)
         env = dict(self.env, PATH=str(self.sources) + os.pathsep + os.environ["PATH"])
+
         for answer, status in (("q", 0), ("3", 45)):
             result = subprocess.run(["bash", INSTALLER], input=answer + "\n", env=env,
                                     capture_output=True, text=True, timeout=5)
@@ -71,6 +116,7 @@ prepare_theme gtk-3.0
 
     @unittest.skipIf(os.geteuid() == 0, "exercises the user-side sudo handoff")
     def test_relaunch_uses_installer_not_shell_name_in_working_directory(self):
+        # Put a misleading executable in the working directory to catch incorrect relaunch paths.
         home = self.sources / "user home"
         home.mkdir()
         (home / "bash").write_text("exit 99\n")
@@ -97,6 +143,7 @@ exit 45
             (["bash", "-s", "--", "--auto"], text),
             (["bash", "-c", 'bash <(cat "$1") --auto', "bash", INSTALLER], ""),
         )
+
         for command, data in commands:
             with self.subTest(launch=str(command[1])):
                 result = subprocess.run(command, input=data, text=True, env=env, cwd=home,
@@ -111,6 +158,7 @@ exit 45
 
     @unittest.skipIf(os.geteuid() == 0, "tests the unprivileged desktop supervisor")
     def test_refresh_after_success_uses_restored_profile_and_is_nonfatal(self):
+        # Use the restored profile for registration and preserve success if the desktop refresh fails.
         # Redirect only the supervisor's installed-tree lookup. The fake sudo
         # never starts a privileged process or writes to the real installation.
         live = self.root / "opt/rtd"
@@ -128,6 +176,7 @@ echo "$RESTORED" > "$FIXTURE/.rtd-profile"
 *) exit 42 ;;
 esac
 """)
+
         for mode, old, new, result, refresh in (
                 ("--update", "desktop", "desktop", "ok", True),
                 ("--repair", "vdi", "vdi", "ok", True),
@@ -152,6 +201,7 @@ esac
                 self.assertEqual("next login" in run.stderr, refresh)
 
     def test_truncated_stream_never_starts_installation(self):
+        # Feed Setup an incomplete stream and verify it never reaches the installation worker.
         partial = INSTALLER.read_text().split("\n:CMDSCRIPT\n")[0]
         result = subprocess.run(["bash", "-s", "--", "--root", self.root, "--plan"],
                                 input=partial, text=True, env=self.env, cwd=self.sources,
@@ -162,6 +212,8 @@ esac
         self.assertFalse(self.root.exists())
 
     def test_interactive_selection_and_cancellation(self):
+        # Compare the selected component plan with the result of cancelling the picker.
+
         for choice, components in (("1", ("Core",)), ("2", ("Core", "Desktop")),
                                    ("3", ("Core", "Themes")), ("4", ("Virtualization",)),
                                    ("1,3,4", ("Core", "Themes", "Virtualization")),
@@ -171,11 +223,14 @@ esac
             self.assertIn("Please select", output)
             self.assertEqual(tuple(line.split("-")[1].split()[0] for line in output.splitlines()
                                    if line.startswith("RTD-")), components)
+
         self.assertIn("cancelled", self.setup("--interactive", answers="q\n"))
         self.assertIn("No selection", self.setup("--interactive", status=2))
         self.assertFalse(self.root.exists())
 
     def test_unattended_guest_selections(self):
+        # Resolve the guest choices without a display or an input prompt.
+
         for profile in ("headless", "desktop", "vdi"):
             server = profile == "headless"
             handoff = "oem" if server else "template"
@@ -193,6 +248,7 @@ esac
         self.assertFalse(self.root.exists())
 
     def test_auto_and_legacy_profiles(self):
+        # Compare legacy profile flags with their automatic component selections.
         output = self.setup("--auto", "--plan")
         self.assertIn("RTD-Core-Admin-Tools main", output)
         self.assertNotIn("RTD-Desktop", output)
@@ -206,23 +262,29 @@ esac
         self.assertNotIn("Choose", output)
         self.assertEqual(output, self.setup("--noninteractive", "--profile", "desktop", "--plan"))
         self.assertIn("vdi", self.setup("--profile", "vdi", "--plan"))
+
         for args in (("--auto", "--interactive"), ("--components", "unknown"),
                      ("--profile", "headless", "--components", "desktop"),
                      ("--components", "themes", "--rollback")):
             self.setup(*args, "--plan", status=2)
 
     def test_oem_preferences_require_explicit_selection(self):
+        # Do not change desktop preferences just because desktop tools were selected.
+
         for options in (("--profile", "desktop"), ("--components", "all")):
             self.assertNotIn("OEM usability:", self.setup("--auto", *options, "--plan"))
+
         for options, answer in ((("--interactive",), "6\n"), (("--components", "tweaks"), ""),
                                 (("--auto", "--oem-tweaks", "--templates"), "")):
             output = self.setup(*options, "--plan", answers=answer)
             self.assertIn("OEM usability:", output)
             self.assertIn("RTD-Desktop-Admin-Tools main", output)
+
         self.setup("--profile", "headless", "--oem-tweaks", "--plan", status=2)
         self.setup("--rollback", "--oem-tweaks", "--plan", status=2)
 
     def test_templates_are_opt_in_and_additive(self):
+        # Add shared templates without replacing the other selected components.
         self.assertNotIn("RTD-Tempate-Repository", self.setup("--auto", "--plan"))
         explicit = self.setup("--components", "desktop", "--templates", "--plan")
         self.assertIn("RTD-Desktop-Admin-Tools main", explicit)
@@ -230,12 +292,15 @@ esac
         self.assertNotIn("RTD-Themes", explicit)
         choice = self.setup("--interactive", "--templates", "--plan", answers="1\n")
         self.assertNotIn("RTD-Tempate-Repository", choice)
+
         for profile in ("headless", "desktop", "vdi"):
             plan = self.setup("--profile", profile, "--templates", "--plan")
             self.assertIn("RTD-Tempate-Repository main", plan)
             self.assertEqual("RTD-Themes" in plan, profile != "headless")
+
         live = self.root / "opt/rtd"
         live.mkdir(parents=True)
+
         for profile, selection in (("headless", "core"), ("desktop", "core,desktop"),
                                    ("vdi", "core,themes"), ("desktop", "core,desktop,themes")):
             (live / ".rtd-profile").write_text(profile)
@@ -246,10 +311,12 @@ esac
             self.assertEqual("RTD-Themes" in added, "themes" in selection)
             (live / ".rtd-components").write_text(selection + ",templates")
             self.assertEqual(added, self.setup("--auto", "--plan"))
+
         self.setup("--templates", "--rollback", status=2)
 
     @unittest.skipIf(os.geteuid() == 0, "tests the unprivileged setup supervisor")
     def test_templates_sync_after_success_even_without_a_display(self):
+        # Check the post-install template handoff in a headless session.
         live = self.root / "opt/rtd"
         (live / "core").mkdir(parents=True)
         (live / ".rtd-profile").write_text("headless")
@@ -263,6 +330,7 @@ esac
         sudo = self.sources / "sudo"
         sudo.write_text('#!/bin/bash\nexit "$OUTCOME"\n')
         sudo.chmod(0o755)
+
         for outcome in (0, 45):
             env = dict(self.env, FIXTURE=str(live), OUTCOME=str(outcome), SSH_CONNECTION="remote",
                        DISPLAY="", WAYLAND_DISPLAY="", PATH=str(self.sources) + ":" + os.environ["PATH"])
@@ -272,12 +340,15 @@ esac
             self.assertEqual(result.stdout.count(f"sync {os.geteuid()}"), int(outcome == 0))
 
     def workstation(self, branch="main"):
+        # Simulate the Workstation installer handoff.
         repo = self.sources / "RTD-Virtualization-Workstation"
         repo.mkdir()
+
         for name in ("packaging/prerequisites.sh", "packaging/progress.sh", "rtd_vw/__main__.py"):
             path = repo / name
             path.parent.mkdir(exist_ok=True)
             path.touch()
+
         (repo / "install.sh").write_text("""#!/bin/bash
 set -eu
 test -n "$DESTDIR"
@@ -290,33 +361,40 @@ echo test > "$app/rtd-workstation"
 chmod +x "$app/rtd-workstation"
 echo test > "$menu/rtd-vw.desktop"
 """)
+
         for args in (("init", "-q", "-b", branch), ("add", "."),
                      ("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
                       "commit", "-qm", "fixture")):
             subprocess.run(["git", "-C", repo, *args], check=True)
 
     def test_busy_installer_or_legacy_deployment_stops_before_checkout(self):
+        # Simulate both lock owners and reject a competing run before fetching sources.
         state = self.root / "var/lib/rtd"
         state.mkdir(parents=True)
+
         for name in ("setup.lock", "deploy.lock"):
             with self.subTest(lock=name), (state / name).open("a") as holder:
                 fcntl.flock(holder, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
                 for mode in ("--update", "--rollback", "--repair"):
                     output = self.setup(mode, status=75)
                     self.assertIn("already running", output)
                     self.assertIn("Let the other run finish", output)
                     self.assertNotIn("Fetching ", output)
                     self.assertNotIn("Errno 11", output)
+
                 self.assertIn("RTD-Core-Admin-Tools", self.setup("--update", "--plan"))
                 self.assertFalse((self.root / "opt").exists())
                 with (state / name).open() as probe, self.assertRaises(BlockingIOError):
                     fcntl.flock(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
         # A leftover lock file is not evidence that an installation is running.
         self.workstation()
         self.setup("--components", "workstation", status=16)
         self.assertIn("Installation complete", self.setup("--components", "workstation"))
 
     def test_simultaneous_updates_keep_one_download_and_release_on_exit(self):
+        # Hold one checkout open, reject the competing update, then retry after cleanup.
         # Hold the first real Setup at the start of its local Git checkout.
         git = self.sources / "git"
         git.write_text("""#!/bin/bash
@@ -341,10 +419,12 @@ exec "$REAL_GIT" "$@"
             # Opening the FIFO read/write in the test avoids blocking if the worker fails.
             with os.fdopen(os.open(gate, os.O_RDWR), "wb", buffering=0) as release:
                 try:
+
                     for _ in range(200):
                         if (self.sources / "attempts").exists() or first.poll() is not None:
                             break
                         time.sleep(.025)
+
                     self.assertIsNone(first.poll())
                     self.assertTrue((self.sources / "attempts").exists())
                     output = self.setup("--update", status=75)
@@ -358,6 +438,7 @@ exec "$REAL_GIT" "$@"
         self.assertIn("Installation complete", self.setup("--components", "workstation"))
 
     def test_retry_does_not_repeat_download_or_install_core(self):
+        # Retry the failed step without fetching completed sources or publishing Core again.
         self.workstation()
         output = self.setup("--interactive", answers="4\nr\n")
         self.assertEqual(output.count("Fetching RTD-Virtualization-Workstation"), 1)
@@ -368,6 +449,7 @@ exec "$REAL_GIT" "$@"
         self.assertFalse(list((self.root / "opt").glob(".rtd-fetch.*")))
 
     def test_auto_does_not_prompt_or_retry_side_effects(self):
+        # Keep the unattended path free of interactive retries after a state change.
         self.workstation("master")
         output = self.setup("--auto", "--components", "workstation", status=16)
         self.assertNotIn("Retry this step?", output)
@@ -375,6 +457,7 @@ exec "$REAL_GIT" "$@"
         self.assertIn("Failed: Install and verify Workstation", output)
 
     def test_update_retries_public_download_without_git_prompts_or_publication(self):
+        # Retry only the public fetch and leave publication to the verified installer.
         git = self.sources / "git"
         git.write_text("""#!/bin/bash
 [[ $GIT_TERMINAL_PROMPT == 0 && -v GIT_ASKPASS && -z $GIT_ASKPASS ]] || exit 91
@@ -396,6 +479,7 @@ exit 128
         self.assertFalse(list((self.root / "opt").glob(".rtd-fetch.*")))
 
     def test_auto_retries_missing_source_but_stops(self):
+        # Exhaust the bounded source retries without waiting for input.
         output = self.setup("--auto", status=1)
         self.assertEqual(output.count("Fetching RTD-Core-Admin-Tools"), 3)
         self.assertNotIn("Retry this step?", output)

@@ -9,7 +9,7 @@ GOTO :CMDSCRIPT
 ::CMDLITERAL
 #::::::::::::::::::::::::::::::::::::::::::::: HEADER DO NOT REMOVE :::::::::::::::::::::::::::::::::::::::::::::::::::::
 #::
-#:: 						Shell Script Section
+#:: 						RTD Setup // Linux and Windows
 #::
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
@@ -31,47 +31,47 @@ GOTO :CMDSCRIPT
 # Check the source at top level: inside a function Bash can report "bash"
 # for stdin. The GUI, privilege handoff and installed copy need a real file.
 if [[ $OSTYPE == linux* && ! -f ${BASH_SOURCE[0]:-} ]]; then
-    (
-        set -e
-        dir=$(mktemp -d "${TMPDIR:-/tmp}/rtd-launch.XXXXXXXX")
-        installer=$dir/rtd-me.sh.cmd
-        trap 'rm -f -- "$installer"; rmdir -- "$dir"' EXIT
-        if [[ -z ${BASH_SOURCE[0]:-} && -n ${BASH_EXECUTION_STRING:-} ]]; then
-            # bash -c "$(…)" already holds the whole download. Never relaunch
-            # an enclosing shell command (for example an eval wrapper) as root.
-            if [[ $BASH_EXECUTION_STRING != '#!/usr/bin/env bash'$'\n'* ]]; then
-                echo 'Save the installer and run: bash ./rtd-me.sh.cmd' >&2
-                exit 2
-            fi
-            printf '%s\n' "${BASH_EXECUTION_STRING%$'\n'}" > "$installer"
-        elif [[ -p ${BASH_SOURCE[0]:-} || ( -z ${BASH_SOURCE[0]:-} && ! -t 0 ) ]]; then
-            # For pipes, restore the Bash/CMD header, then copy everything
-            # following this block, including the Windows worker, before acting.
-            printf '%s\n' '#!/usr/bin/env bash' ':<<"::CMDLITERAL"' cls '@ECHO OFF' \
-                'GOTO :CMDSCRIPT' '::CMDLITERAL' > "$installer"
-            if [[ -n ${BASH_SOURCE[0]:-} && ${BASH_SOURCE[0]} != /dev/stdin ]]; then
-                cat < "${BASH_SOURCE[0]}" >> "$installer"
-            else
-                cat >> "$installer"
-                # The pipe carried code, not answers to the terminal picker.
-                if { : </dev/tty; } 2>/dev/null; then exec </dev/tty; fi
-            fi
-        else
-            echo 'Cannot read the installer source. Save it and run: bash ./rtd-me.sh.cmd' >&2
-            exit 2
-        fi
-        if [[ $(tail -n 1 "$installer") != RTD_BATCH_SECTION ]] || ! bash -n "$installer"; then
-            echo 'Incomplete RTD Setup download. Download rtd-me.sh.cmd again and retry.' >&2
-            exit 1
-        fi
-        bash "$installer" "$@"
-    )
-    exit $?
+        (
+                set -e
+                dir=$(mktemp -d "${TMPDIR:-/tmp}/rtd-launch.XXXXXXXX")
+                installer=$dir/rtd-me.sh.cmd
+                trap 'rm -f -- "$installer"; rmdir -- "$dir"' EXIT
+                if [[ -z ${BASH_SOURCE[0]:-} && -n ${BASH_EXECUTION_STRING:-} ]]; then
+                        # bash -c "$(…)" already holds the whole download. Never relaunch
+                        # an enclosing shell command (for example an eval wrapper) as root.
+                        if [[ $BASH_EXECUTION_STRING != '#!/usr/bin/env bash'$'\n'* ]]; then
+                                echo 'Save the installer and run: bash ./rtd-me.sh.cmd' >&2
+                                exit 2
+                        fi
+                        printf '%s\n' "${BASH_EXECUTION_STRING%$'\n'}" > "$installer"
+                elif [[ -p ${BASH_SOURCE[0]:-} || ( -z ${BASH_SOURCE[0]:-} && ! -t 0 ) ]]; then
+                        # For pipes, restore the Bash/CMD header, then copy everything
+                        # following this block, including the Windows worker, before acting.
+                        printf '%s\n' '#!/usr/bin/env bash' ':<<"::CMDLITERAL"' cls '@ECHO OFF' \
+                                'GOTO :CMDSCRIPT' '::CMDLITERAL' > "$installer"
+                        if [[ -n ${BASH_SOURCE[0]:-} && ${BASH_SOURCE[0]} != /dev/stdin ]]; then
+                                cat < "${BASH_SOURCE[0]}" >> "$installer"
+                        else
+                                cat >> "$installer"
+                                # The pipe carried code, not answers to the terminal picker.
+                                if { : </dev/tty; } 2>/dev/null; then exec </dev/tty; fi
+                        fi
+                else
+                        echo 'Cannot read the installer source. Save it and run: bash ./rtd-me.sh.cmd' >&2
+                        exit 2
+                fi
+                if [[ $(tail -n 1 "$installer") != RTD_BATCH_SECTION ]] || ! bash -n "$installer"; then
+                        echo 'Incomplete RTD Setup download. Download rtd-me.sh.cmd again and retry.' >&2
+                        exit 1
+                fi
+                bash "$installer" "$@"
+        )
+        exit $?
 fi
 if [[ $OSTYPE == linux* ]] && (return 0 2>/dev/null); then
-    # Sourcing a saved installer should not change or exit the caller's shell.
-    bash -- "${BASH_SOURCE[0]}" "$@"
-    return $?
+        # Sourcing a saved installer should not change or exit the caller's shell.
+        bash -- "${BASH_SOURCE[0]}" "$@"
+        return $?
 fi
 
 # Keep core_rev= for existing self-updaters that check this marker before launching Setup.
@@ -85,7 +85,8 @@ templates_repo=RTD-Tempate-Repository
 owner=${_GIT_PROFILE:-vonschutter}
 
 usage() {
-    cat <<'HELP'
+        # Print the supported options and invocation syntax.
+        cat <<'HELP'
 Usage: bash rtd-me.sh.cmd [--auto|--interactive|--noninteractive]
        [--templates] [--oem-tweaks] [--components core,desktop,themes,templates,tweaks,workstation] [--profile auto|headless|desktop|vdi]
        [--handoff tools-only|oem|template] [--update|--repair|--rollback] [--plan]
@@ -110,35 +111,38 @@ viewer_theme=
 viewer_markup=0
 stage=
 desktop_session() {
-    [[ -n ${DISPLAY:-}${WAYLAND_DISPLAY:-} && -z ${SSH_CONNECTION:-}${SSH_TTY:-} ]] &&
-        [[ -n ${XDG_CURRENT_DESKTOP:-}${DESKTOP_SESSION:-} ||
-           ${XDG_SESSION_TYPE:-} == x11 || ${XDG_SESSION_TYPE:-} == wayland ]]
+        # Check whether Setup can display a graphical interface.
+        [[ -n ${DISPLAY:-}${WAYLAND_DISPLAY:-} && -z ${SSH_CONNECTION:-}${SSH_TTY:-} ]] &&
+                [[ -n ${XDG_CURRENT_DESKTOP:-}${DESKTOP_SESSION:-} ||
+                ${XDG_SESSION_TYPE:-} == x11 || ${XDG_SESSION_TYPE:-} == wayland ]]
 }
 
 setup_artwork() {
-    local asset=docs/images/$1 image=$viewer_theme/$2 checksum=$3
-    if [[ -r ${script%/*}/$asset ]]; then
-        cp -- "${script%/*}/$asset" "$image" || return 1
-    elif [[ -n $sources ]]; then
-        cp -- "$sources/RTD-Setup/$asset" "$image" || return 1
-    else
-        # A standalone download of rtd-me.sh.cmd has no adjacent assets.
-        curl -fsSL --max-time 8 "https://raw.githubusercontent.com/$owner/RTD-Setup/main/$asset" \
-            -o "$image" 2>/dev/null || return 1
-    fi
-    printf '%s  %s\n' "$checksum" "$image" | sha256sum --check --status || return 1
+        # Locate the artwork used by the installer.
+        local asset=docs/images/$1 image=$viewer_theme/$2 checksum=$3
+        if [[ -r ${script%/*}/$asset ]]; then
+                cp -- "${script%/*}/$asset" "$image" || return 1
+        elif [[ -n $sources ]]; then
+                cp -- "$sources/RTD-Setup/$asset" "$image" || return 1
+        else
+                # A standalone download of rtd-me.sh.cmd has no adjacent assets.
+                curl -fsSL --max-time 8 "https://raw.githubusercontent.com/$owner/RTD-Setup/main/$asset" \
+                        -o "$image" 2>/dev/null || return 1
+        fi
+        printf '%s  %s\n' "$checksum" "$image" | sha256sum --check --status || return 1
 }
 
 prepare_theme() {
-    local gtk=$1
-    viewer_theme=$(mktemp -d /tmp/rtd-setup-ui.XXXXXXXX) || return 1
-    setup_artwork runtime-data.png logo.png cb30f3fc40427a12362bd4975b5167c89bff24e353ff183b96c685936fccc153 || return 1
-    if [[ $gtk == gtk-3.0 ]]; then
-        setup_artwork rtd-setup.svg rtd-setup.svg f651c8c23d8aac88cca1ff04c8fcb32cc65aaafccc8337e834ff40560d813b1e ||
-            rm -f -- "$viewer_theme/rtd-setup.svg"
-    fi
-    mkdir "$viewer_theme/$gtk" || return 1
-    cat > "$viewer_theme/$gtk/gtk.css" <<'CSS'
+        # Prepare styling for the progress window.
+        local gtk=$1
+        viewer_theme=$(mktemp -d /tmp/rtd-setup-ui.XXXXXXXX) || return 1
+        setup_artwork runtime-data.png logo.png cb30f3fc40427a12362bd4975b5167c89bff24e353ff183b96c685936fccc153 || return 1
+        if [[ $gtk == gtk-3.0 ]]; then
+                setup_artwork rtd-setup.svg rtd-setup.svg f651c8c23d8aac88cca1ff04c8fcb32cc65aaafccc8337e834ff40560d813b1e ||
+                        rm -f -- "$viewer_theme/rtd-setup.svg"
+        fi
+        mkdir "$viewer_theme/$gtk" || return 1
+        cat > "$viewer_theme/$gtk/gtk.css" <<'CSS'
 window { background: #ffffff; color: #18334c; }
 .message-area, .heading-bin, .response-area { padding: 0; margin: 0; }
 dialog > box, .message-area > .child {
@@ -160,130 +164,153 @@ progressbar progress {
     border: 0; border-radius: 6px;
 }
 CSS
-    # Only public artwork and CSS are shared with the invoking desktop user.
-    chmod 755 "$viewer_theme" "$viewer_theme/$gtk" &&
-        chmod 644 "$viewer_theme/logo.png" "$viewer_theme/$gtk/gtk.css"
+        # Only public artwork and CSS are shared with the invoking desktop user.
+        chmod 755 "$viewer_theme" "$viewer_theme/$gtk" &&
+                chmod 644 "$viewer_theme/logo.png" "$viewer_theme/$gtk/gtk.css"
 }
 
 stop_splash() {
-    if [[ -n $viewer_pid ]]; then
-        exec {viewer_fd}>&-
-        wait "$viewer_pid" || :
-        viewer_pid=
-    fi
-    if [[ -n $viewer_theme ]]; then
-        rm -rf -- "$viewer_theme"
-        viewer_theme=
-    fi
+        # Close the splash viewer and release its resources.
+        if [[ -n $viewer_pid ]]; then
+                exec {viewer_fd}>&-
+                wait "$viewer_pid" || :
+                viewer_pid=
+        fi
+        if [[ -n $viewer_theme ]]; then
+                rm -rf -- "$viewer_theme"
+                viewer_theme=
+        fi
 }
 
 desktop_identity() {
-    if (( EUID == 0 )) && [[ ${SUDO_UID:-0} != 0 ]]; then
-        [[ $SUDO_UID =~ ^[0-9]+$ && ${SUDO_GID:-} =~ ^[0-9]+$ ]] || return 1
-        command -v setpriv >/dev/null || return 1
-        desktop_user=(setpriv --reuid="$SUDO_UID" --regid="$SUDO_GID" --init-groups --reset-env
-            env "XDG_RUNTIME_DIR=/run/user/$SUDO_UID" "LANG=${LANG:-C.UTF-8}"
-            "XDG_CURRENT_DESKTOP=${XDG_CURRENT_DESKTOP:-${DESKTOP_SESSION:-}}"
-            ${DISPLAY+"DISPLAY=$DISPLAY"} ${WAYLAND_DISPLAY+"WAYLAND_DISPLAY=$WAYLAND_DISPLAY"}
-            ${XAUTHORITY+"XAUTHORITY=$XAUTHORITY"} ${DBUS_SESSION_BUS_ADDRESS+"DBUS_SESSION_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS"})
-    fi
+        # Resolve the original desktop user before elevation.
+        if (( EUID == 0 )) && [[ ${SUDO_UID:-0} != 0 ]]; then
+                [[ $SUDO_UID =~ ^[0-9]+$ && ${SUDO_GID:-} =~ ^[0-9]+$ ]] || return 1
+                command -v setpriv >/dev/null || return 1
+                desktop_user=(setpriv --reuid="$SUDO_UID" --regid="$SUDO_GID" --init-groups --reset-env
+                        env "XDG_RUNTIME_DIR=/run/user/$SUDO_UID" "LANG=${LANG:-C.UTF-8}"
+                        "XDG_CURRENT_DESKTOP=${XDG_CURRENT_DESKTOP:-${DESKTOP_SESSION:-}}"
+                        ${DISPLAY+"DISPLAY=$DISPLAY"} ${WAYLAND_DISPLAY+"WAYLAND_DISPLAY=$WAYLAND_DISPLAY"}
+                        ${XAUTHORITY+"XAUTHORITY=$XAUTHORITY"} ${DBUS_SESSION_BUS_ADDRESS+"DBUS_SESSION_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS"})
+        fi
 }
 
 start_splash() {
-    local version
-    local -a theme=()
-    command -v zenity >/dev/null || return 1
-    version=$(timeout 3 "${desktop_user[@]}" zenity --version </dev/null 2>/dev/null) || return 1
-    [[ $version == 3.* || $version == 4.* ]] || return 1
-    if [[ $version == 4.* ]]; then viewer_markup=1; fi
-    if prepare_theme "gtk-${version%%.*}.0"; then
-        theme=(env "XDG_CONFIG_HOME=$viewer_theme")
-    fi
-    exec {viewer_fd}> >(exec "${desktop_user[@]}" "${theme[@]}" zenity --progress \
-        --title="RTD Power Tools · Setup" --width=440 --no-cancel --auto-close \
-        --percentage=0 --text="Preparing installation…" >/dev/null 2>&1)
-    viewer_pid=$!
-    sleep 0.15
-    kill -0 "$viewer_pid" 2>/dev/null
+        # Launch the progress viewer for this session.
+        local version
+        local -a theme=()
+        command -v zenity >/dev/null || return 1
+        version=$(timeout 3 "${desktop_user[@]}" zenity --version </dev/null 2>/dev/null) || return 1
+        [[ $version == 3.* || $version == 4.* ]] || return 1
+        if [[ $version == 4.* ]]; then viewer_markup=1; fi
+        if prepare_theme "gtk-${version%%.*}.0"; then
+                theme=(env "XDG_CONFIG_HOME=$viewer_theme")
+        fi
+        exec {viewer_fd}> >(exec "${desktop_user[@]}" "${theme[@]}" zenity --progress \
+                        --title="RTD Power Tools · Setup" --width=440 --no-cancel --auto-close \
+                --percentage=0 --text="Preparing installation…" >/dev/null 2>&1)
+        viewer_pid=$!
+        sleep 0.15
+        kill -0 "$viewer_pid" 2>/dev/null
 }
 
 progress() {
-    local index=$1 total=${#steps[@]} i line mark checklist="" percent heading
-    percent=$((100 * index / total))
-    line="${steps[index]:-Installation complete}"
-    if (( index < total )); then
-        printf '[%3d%%] Step %d of %d: %s\n' "$percent" "$((index + 1))" "$total" "$line"
-    else
-        printf '[100%%] %s\n' "$line"
-    fi
-    [[ -n $viewer_pid ]] || return 0
-    heading="${profile^} installation   ·   Step $((index + 1)) of $total"
-    [[ $profile == vdi ]] && heading="VDI${heading#Vdi}"
-    if (( index == total )); then heading="Installation complete"; fi
-    if (( viewer_markup )); then heading="<b>$heading</b>"; fi
-    for i in "${!steps[@]}"; do
-        line=${steps[i]}
-        if (( i < index )); then
-            mark="✓"
-            if (( viewer_markup )); then mark='<span foreground="#088265"><b>✓</b></span>'; fi
-        elif (( i == index )); then
-            mark="▶"
-            if (( viewer_markup )); then line="<span foreground=\"#0067bc\"><b>$line</b></span>"; fi
-        else
-            mark="○"
+        # Report a phase change to the active viewer.
+        local index=$1 total=${#steps[@]} i line mark checklist="" percent heading
+        # Keep redirected progress plain for the GTK reader and unattended logs.
+        local lead='' reset=''
+        if [[ -t 1 && -n ${TERM:-} && $TERM != dumb && -z ${NO_COLOR:-} ]]; then
+                lead=$'\033[1;36m▶ '
+                if (( index == total )); then lead=$'\033[1;32m✓ '; fi
+                reset=$'\033[0m'
         fi
-        checklist+="\\n$mark   $line"
-    done
-    # Zenity consumes one label update per line, with escaped newlines.
-    if ! (printf '# %s\\n%s\\n\\nOverall progress: %d%%\n%d\n' \
-            "$heading" "$checklist" "$percent" "$percent" >&"$viewer_fd") 2>/dev/null; then
-        stop_splash
-    fi
+        percent=$((100 * index / total))
+        line="${steps[index]:-Installation complete}"
+        if (( index < total )); then
+                printf '%s[%3d%%]%s Step %d of %d: %s\n' "$lead" "$percent" "$reset" "$((index + 1))" "$total" "$line"
+        else
+                printf '%s[100%%]%s %s\n' "$lead" "$reset" "$line"
+        fi
+        [[ -n $viewer_pid ]] || return 0
+        heading="${profile^} installation   ·   Step $((index + 1)) of $total"
+        [[ $profile == vdi ]] && heading="VDI${heading#Vdi}"
+        if (( index == total )); then heading="Installation complete"; fi
+        if (( viewer_markup )); then heading="<b>$heading</b>"; fi
+
+        for i in "${!steps[@]}"; do
+                line=${steps[i]}
+                if (( i < index )); then
+                        mark="✓"
+                        if (( viewer_markup )); then mark='<span foreground="#088265"><b>✓</b></span>'; fi
+                elif (( i == index )); then
+                        mark="▶"
+                        if (( viewer_markup )); then line="<span foreground=\"#0067bc\"><b>$line</b></span>"; fi
+                else
+                        mark="○"
+                fi
+                checklist+="\\n$mark   $line"
+        done
+
+        # Zenity consumes one label update per line, with escaped newlines.
+        if ! (printf '# %s\\n%s\\n\\nOverall progress: %d%%\n%d\n' \
+                        "$heading" "$checklist" "$percent" "$percent" >&"$viewer_fd") 2>/dev/null; then
+                stop_splash
+        fi
 }
 
 cleanup_install() {
-    local rc=$?
-    stop_splash
-    if [[ -n $stage ]]; then rm -rf -- "$stage"; fi
-    if (( rc )); then printf 'RTD installation failed (exit %s).\n' "$rc" >&2; fi
+        # Release temporary files and the progress viewer on exit.
+        local rc=$?
+        stop_splash
+        if [[ -n $stage ]]; then rm -rf -- "$stage"; fi
+        if (( rc )); then printf 'RTD installation failed (exit %s).\n' "$rc" >&2; fi
 }
 
 # The desktop and terminal pickers both feed this whitelist. The shell never
 # evaluates user input or uses it as a repository name.
 normalize_selection() {
-    local item key
-    local -a items
-    local has_core=0 has_desktop=0 has_themes=0 has_templates=0 has_tweaks=0 has_workstation=0
-    key=${1,,}
-    [[ $key != *$'\n'* && $key != ,* && $key != *, && $key != *,,* ]] || return 1
-    IFS=' ,' read -ra items <<< "$key"
-    for item in "${items[@]}"; do
-        case $item in
-            core|1) has_core=1 ;;
-            desktop|2) has_core=1; has_desktop=1 ;;
-            themes|studio|3) has_core=1; has_themes=1 ;;
-            workstation|4) has_workstation=1 ;;
-            templates|5) has_core=1; has_templates=1 ;;
-            tweaks|oem-tweaks|6) has_core=1; has_desktop=1; has_tweaks=1 ;;
-            all) has_core=1; has_desktop=1; has_themes=1; has_templates=1; has_workstation=1 ;;
-            *) return 1 ;;
-        esac
-    done
-    selection=
-    if (( has_core )); then selection=core; fi
-    if (( has_desktop )); then selection+=,desktop; fi
-    if (( has_themes )); then selection+=,themes; fi
-    if (( has_templates )); then selection+=,templates; fi
-    if (( has_tweaks )); then selection+=,tweaks; fi
-    if (( has_workstation )); then selection+=${selection:+,}workstation; fi
-    [[ -n $selection ]]
+        # Canonicalize the requested component set.
+        local item key
+        local -a items
+        local has_core=0 has_desktop=0 has_themes=0 has_templates=0 has_tweaks=0 has_workstation=0
+        key=${1,,}
+        [[ $key != *$'\n'* && $key != ,* && $key != *, && $key != *,,* ]] || return 1
+        IFS=' ,' read -ra items <<< "$key"
+
+        for item in "${items[@]}"; do
+
+                case $item in
+                        core|1) has_core=1 ;;
+                        desktop|2) has_core=1; has_desktop=1 ;;
+                        themes|studio|3) has_core=1; has_themes=1 ;;
+                        workstation|4) has_workstation=1 ;;
+                        templates|5) has_core=1; has_templates=1 ;;
+                        tweaks|oem-tweaks|6) has_core=1; has_desktop=1; has_tweaks=1 ;;
+                        all) has_core=1; has_desktop=1; has_themes=1; has_templates=1; has_workstation=1 ;;
+                        *) return 1 ;;
+                esac
+
+        done
+
+        selection=
+        if (( has_core )); then selection=core; fi
+        if (( has_desktop )); then selection+=,desktop; fi
+        if (( has_themes )); then selection+=,themes; fi
+        if (( has_templates )); then selection+=,templates; fi
+        if (( has_tweaks )); then selection+=,tweaks; fi
+        if (( has_workstation )); then selection+=${selection:+,}workstation; fi
+        [[ -n $selection ]]
 }
 
-selected() { [[ ,$selection, == *,"$1",* ]]; }
+selected() {
+        # Check whether a component is in the current plan.
+        [[ ,$selection, == *,"$1",* ]];
+}
 
 choose_terminal() {
-    local answer
-    cat <<'MENU'
+        # Find a usable terminal for interactive setup.
+        local answer
+        cat <<'MENU'
 RunTime Data  /  RTD Setup
 Choose what to install
 
@@ -297,243 +324,273 @@ Choose what to install
 Desktop Admin, Theme Studio Plus! and Templates include Core. Workstation is independent.
 Choosing a new RTD set replaces previously managed components not selected.
 MENU
-    while :; do
-        printf 'Numbers separated by commas, all, or q to cancel [%s]: ' "$defaults"
-        if ! IFS= read -r answer; then
-            echo 'No selection received. Use --auto for unattended installation.' >&2
-            return 2
-        fi
-        case ${answer,,} in q|quit|cancel) return 1 ;; esac
-        if normalize_selection "${answer:-$defaults}"; then return 0; fi
-        echo 'Please select one or more options from 1 to 6.' >&2
-    done
+
+        while :; do
+                printf 'Numbers separated by commas, all, or q to cancel [%s]: ' "$defaults"
+                if ! IFS= read -r answer; then
+                        echo 'No selection received. Use --auto for unattended installation.' >&2
+                        return 2
+                fi
+
+                case ${answer,,} in q|quit|cancel) return 1 ;; esac
+
+                if normalize_selection "${answer:-$defaults}"; then return 0; fi
+                echo 'Please select one or more options from 1 to 6.' >&2
+        done
+
 }
 
 # Zenity remains available on desktops without the Python GTK bindings.
 choose_zenity() {
-    local id result rc=0 chosen
-    local -a rows=()
-    for id in core desktop themes workstation templates tweaks; do
-        chosen=FALSE
-        if [[ ,$defaults, == *,"$id",* ]]; then chosen=TRUE; fi
-        case $id in
-            core) rows+=("$chosen" core "Core Admin" "System and SSH tools") ;;
-            desktop) rows+=("$chosen" desktop "Desktop Admin" "Graphical utilities") ;;
-            themes) rows+=("$chosen" themes "Theme Studio Plus!" "Desktop and terminal looks") ;;
-            workstation) rows+=("$chosen" workstation "Virtualization Workstation" "Manage virtual machines") ;;
-            tweaks) rows+=("$chosen" tweaks "OEM usability tweaks" "GNOME controls, dock and MOTD · includes Desktop Admin") ;;
-            templates) rows+=("$chosen" templates "Document Templates" "Shared templates for every account") ;;
-        esac
-    done
-    result=$("${desktop_user[@]}" zenity --list --checklist --title='RunTime Data · RTD Setup' \
-        --text='Choose what to install. Desktop Admin, Theme Studio Plus! and Templates include Core.' \
-        --column=Install --column=ID --column=Component --column=Description --hide-column=2 \
-        --print-column=2 --separator=, --width=620 --height=410 --ok-label=Continue "${rows[@]}") || rc=$?
-    (( rc == 0 )) || return "$rc"
-    [[ -n $result ]] && normalize_selection "$result"
+        # Choose a graphical dialog backend.
+        local id result rc=0 chosen
+        local -a rows=()
+
+        for id in core desktop themes workstation templates tweaks; do
+                chosen=FALSE
+                if [[ ,$defaults, == *,"$id",* ]]; then chosen=TRUE; fi
+
+                case $id in
+                        core) rows+=("$chosen" core "Core Admin" "System and SSH tools") ;;
+                        desktop) rows+=("$chosen" desktop "Desktop Admin" "Graphical utilities") ;;
+                        themes) rows+=("$chosen" themes "Theme Studio Plus!" "Desktop and terminal looks") ;;
+                        workstation) rows+=("$chosen" workstation "Virtualization Workstation" "Manage virtual machines") ;;
+                        tweaks) rows+=("$chosen" tweaks "OEM usability tweaks" "GNOME controls, dock and MOTD · includes Desktop Admin") ;;
+                        templates) rows+=("$chosen" templates "Document Templates" "Shared templates for every account") ;;
+                esac
+
+        done
+
+        result=$("${desktop_user[@]}" zenity --list --checklist --title='RunTime Data · RTD Setup' \
+                        --text='Choose what to install. Desktop Admin, Theme Studio Plus! and Templates include Core.' \
+                        --column=Install --column=ID --column=Component --column=Description --hide-column=2 \
+                --print-column=2 --separator=, --width=620 --height=410 --ok-label=Continue "${rows[@]}") || rc=$?
+        (( rc == 0 )) || return "$rc"
+        [[ -n $result ]] && normalize_selection "$result"
 }
 
 # Run one operation at a time. Never retry a successful activation just
 # because a later, independent Workstation or verification step failed.
 run_step() {
-    local rc answer attempt=1
-    progress "$step"
-    while :; do
-        if "$@" </dev/null; then
-            step=$((step + 1))
-            return 0
-        else
-            rc=$?
-        fi
-        printf 'Failed: %s (exit %d).\n' "${steps[step]}" "$rc" >&2
-        if [[ $1 == install_workstation && -n $tools ]]; then
-            echo 'The selected RTD tools are already installed. Only Workstation needs attention.' >&2
-        fi
-        if [[ $1 == checkout && -z $sources && $attempt -ge 3 ]]; then
-            printf 'Could not fetch or verify %s. No GitHub login is needed. Check GitHub access and the repository address, then retry.\n' "$3" >&2
-        fi
-        if [[ $1 == checkout && ( -z $sources || $automatic == 1 ) ]] && (( attempt < 3 )); then
-            printf 'Retrying download (%d/3)…\n' "$((attempt + 1))"
-            if [[ -z $sources ]]; then echo 'The public RTD download does not require a GitHub login.' >&2; fi
-            sleep "$attempt"
-        elif (( interactive )); then
-            if (( show_gui )); then
-                stop_splash
-                "${desktop_user[@]}" zenity --question --title='RTD Setup' --ok-label=Retry --cancel-label=Stop \
-                    --text="${steps[step]} failed. Check the terminal output, correct the problem and retry." || return "$rc"
-                start_splash || { stop_splash; show_gui=0; }
-            else
-                printf 'Retry this step? [r/N]\n'
-                IFS= read -r answer || return "$rc"
-                case ${answer,,} in r|retry|y|yes) ;; *) return "$rc" ;; esac
-            fi
-        else
-            if [[ -z $root ]]; then echo 'Review /var/log/rtd/setup.log, correct the error and rerun Setup.' >&2; fi
-            return "$rc"
-        fi
-        attempt=$((attempt + 1))
+        # Report the phase while preserving the command result.
+        local rc answer attempt=1
         progress "$step"
-    done
+
+        while :; do
+                if "$@" </dev/null; then
+                        step=$((step + 1))
+                        return 0
+                else
+                        rc=$?
+                fi
+                printf 'Failed: %s (exit %d).\n' "${steps[step]}" "$rc" >&2
+                if [[ $1 == install_workstation && -n $tools ]]; then
+                        echo 'The selected RTD tools are already installed. Only Workstation needs attention.' >&2
+                fi
+                if [[ $1 == checkout && -z $sources && $attempt -ge 3 ]]; then
+                        printf 'Could not fetch or verify %s. No GitHub login is needed. Check GitHub access and the repository address, then retry.\n' "$3" >&2
+                fi
+                if [[ $1 == checkout && ( -z $sources || $automatic == 1 ) ]] && (( attempt < 3 )); then
+                        printf 'Retrying download (%d/3)…\n' "$((attempt + 1))"
+                        if [[ -z $sources ]]; then echo 'The public RTD download does not require a GitHub login.' >&2; fi
+                        sleep "$attempt"
+                elif (( interactive )); then
+                        if (( show_gui )); then
+                                stop_splash
+                                "${desktop_user[@]}" zenity --question --title='RTD Setup' --ok-label=Retry --cancel-label=Stop \
+                                        --text="${steps[step]} failed. Check the terminal output, correct the problem and retry." || return "$rc"
+                                start_splash || { stop_splash; show_gui=0; }
+                        else
+                                printf 'Retry this step? [r/N]\n'
+                                IFS= read -r answer || return "$rc"
+
+                                case ${answer,,} in r|retry|y|yes) ;; *) return "$rc" ;; esac
+
+                        fi
+                else
+                        if [[ -z $root ]]; then echo 'Review /var/log/rtd/setup.log, correct the error and rerun Setup.' >&2; fi
+                        return "$rc"
+                fi
+                attempt=$((attempt + 1))
+                progress "$step"
+        done
+
 }
 
 checkout() {
-    local component=$1 repo=$2 branch=$3 url directory revision refs
-    local -a options=(--quiet) fetch=(git)
-    directory=$stage/$component
-    url="https://github.com/$owner/$repo.git"
-    if [[ -n $sources ]]; then
-        url="$sources/$repo"
-        if [[ $component == workstation && ! -e $url && -d $sources/RTD\ Virtualization\ Workstation ]]; then
-            url="$sources/RTD Virtualization Workstation"
+        # Fetch a component checkout into staging.
+        local component=$1 repo=$2 branch=$3 url directory revision refs
+        local -a options=(--quiet) fetch=(git)
+        directory=$stage/$component
+        url="https://github.com/$owner/$repo.git"
+        if [[ -n $sources ]]; then
+                url="$sources/$repo"
+                if [[ $component == workstation && ! -e $url && -d $sources/RTD\ Virtualization\ Workstation ]]; then
+                        url="$sources/RTD Virtualization Workstation"
+                fi
+        else
+                # GIT_TERMINAL_PROMPT alone still permits GUI askpass and credential helpers.
+                fetch=(env GIT_TERMINAL_PROMPT=0 GIT_ASKPASS= git -c credential.helper=)
         fi
-    else
-        # GIT_TERMINAL_PROMPT alone still permits GUI askpass and credential helpers.
-        fetch=(env GIT_TERMINAL_PROMPT=0 GIT_ASKPASS= git -c credential.helper=)
-    fi
-    # Workstation is a separate project. Prefer main, but its upstream still
-    # advertises master. Never substitute a tag or another arbitrary branch.
-    if [[ $component == workstation ]]; then
-        refs=$("${fetch[@]}" ls-remote --symref -- "$url" HEAD refs/heads/main) || return 1
-        if ! grep -q $'\trefs/heads/main$' <<< "$refs" && grep -q $'^ref: refs/heads/master\tHEAD$' <<< "$refs"; then
-            branch=master
+        # Workstation is a separate project. Prefer main, but its upstream still
+        # advertises master. Never substitute a tag or another arbitrary branch.
+        if [[ $component == workstation ]]; then
+                refs=$("${fetch[@]}" ls-remote --symref -- "$url" HEAD refs/heads/main) || return 1
+                if ! grep -q $'\trefs/heads/main$' <<< "$refs" && grep -q $'^ref: refs/heads/master\tHEAD$' <<< "$refs"; then
+                        branch=master
+                fi
         fi
-    fi
-    if (( interactive )); then options=(--progress); fi
-    if [[ $component == themes ]]; then options+=(--filter=blob:none --sparse); fi
-    printf 'Fetching %s (%s)\n' "$repo" "$branch"
-    # This directory belongs only to this attempt, under the private fetch tree.
-    if [[ -e $directory ]]; then rm -r -- "$directory" || return 1; fi
-    "${fetch[@]}" clone "${options[@]}" --depth 1 --no-local --single-branch --no-tags --branch "$branch" \
-        -- "$url" "$directory" || return 1
-    if [[ $component == themes ]]; then
-        "${fetch[@]}" -C "$directory" sparse-checkout set --no-cone '/*' '!/modules/installer/payloads/' \
-            '!/payload/*/variants/' || return 1
-    fi
-    revision=$(git -C "$directory" rev-parse --verify "refs/remotes/origin/$branch^{commit}") || return 1
-    if [[ $(git -C "$directory" rev-parse HEAD) != "$revision" ]] ||
-       ! git -C "$directory" diff-index --quiet "$revision" --; then
-        echo "Checkout verification failed: $repo ($branch)" >&2; return 1
-    fi
-    printf '%s: %s\n' "$repo" "$revision"
-    if [[ $component == workstation ]]; then
-        local file
-        for file in install.sh packaging/prerequisites.sh packaging/progress.sh rtd_vw/__main__.py; do
-            [[ -f $directory/$file && ! -L $directory/$file ]] ||
-                { printf 'Incomplete Workstation checkout: %s\n' "$file" >&2; return 1; }
-        done
-    fi
+        if (( interactive )); then options=(--progress); fi
+        if [[ $component == themes ]]; then options+=(--filter=blob:none --sparse); fi
+        printf 'Fetching %s (%s)\n' "$repo" "$branch"
+        # This directory belongs only to this attempt, under the private fetch tree.
+        if [[ -e $directory ]]; then rm -r -- "$directory" || return 1; fi
+        "${fetch[@]}" clone "${options[@]}" --depth 1 --no-local --single-branch --no-tags --branch "$branch" \
+                -- "$url" "$directory" || return 1
+        if [[ $component == themes ]]; then
+                "${fetch[@]}" -C "$directory" sparse-checkout set --no-cone '/*' '!/modules/installer/payloads/' \
+                        '!/payload/*/variants/' || return 1
+        fi
+        revision=$(git -C "$directory" rev-parse --verify "refs/remotes/origin/$branch^{commit}") || return 1
+        if [[ $(git -C "$directory" rev-parse HEAD) != "$revision" ]] ||
+                        ! git -C "$directory" diff-index --quiet "$revision" --; then
+                echo "Checkout verification failed: $repo ($branch)" >&2; return 1
+        fi
+        printf '%s: %s\n' "$repo" "$revision"
+        if [[ $component == workstation ]]; then
+                local file
+
+                for file in install.sh packaging/prerequisites.sh packaging/progress.sh rtd_vw/__main__.py; do
+                        [[ -f $directory/$file && ! -L $directory/$file ]] ||
+                                { printf 'Incomplete Workstation checkout: %s\n' "$file" >&2; return 1; }
+                done
+
+        fi
 }
 
 install_workstation() {
-    local app=$root/opt/rtd-virtualization-workstation
-    local menu=$root/usr/local/share/applications
-    # DESTDIR must never redirect an isolated installation to the host.
-    [[ $(realpath -m -- "$app") == "$app" && $(realpath -m -- "$menu") == "$menu" ]] ||
-        { echo 'Refusing a redirected Workstation installation path.' >&2; return 1; }
-    if [[ -d $app && -n $(find "$app" -type l -not -path '*/.venv/*' -print -quit) ]]; then
-        echo "Unexpected symlink in $app. Inspect it before retrying." >&2
-        return 1
-    fi
-    # Use the project's own prerequisite checks, package receipt and menu
-    # installer. Keep its progress in the same log, not a second GUI.
-    env -u DISPLAY -u WAYLAND_DISPLAY TERM=dumb DESTDIR="$root" DEBIAN_FRONTEND=noninteractive \
-        bash "$stage/workstation/install.sh" || return $?
-    [[ -x $app/rtd-workstation && -s $app/.rtd-files && -s $menu/rtd-vw.desktop ]] ||
-        { printf 'Workstation verification failed: %s\n' "$app" >&2; return 1; }
+        # Delegate Workstation installation to its own installer.
+        local app=$root/opt/rtd-virtualization-workstation
+        local menu=$root/usr/local/share/applications
+        # DESTDIR must never redirect an isolated installation to the host.
+        [[ $(realpath -m -- "$app") == "$app" && $(realpath -m -- "$menu") == "$menu" ]] ||
+                { echo 'Refusing a redirected Workstation installation path.' >&2; return 1; }
+        if [[ -d $app && -n $(find "$app" -type l -not -path '*/.venv/*' -print -quit) ]]; then
+                echo "Unexpected symlink in $app. Inspect it before retrying." >&2
+                return 1
+        fi
+        # Use the project's own prerequisite checks, package receipt and menu
+        # installer. Keep its progress in the same log, not a second GUI.
+        env -u DISPLAY -u WAYLAND_DISPLAY TERM=dumb DESTDIR="$root" DEBIAN_FRONTEND=noninteractive \
+                bash "$stage/workstation/install.sh" || return $?
+        [[ -x $app/rtd-workstation && -s $app/.rtd-files && -s $menu/rtd-vw.desktop ]] ||
+                { printf 'Workstation verification failed: %s\n' "$app" >&2; return 1; }
 }
 
 # Use the actual post-transaction profile (rollback can cross profiles).
 # Only the account owner touches their XDG folders. Launcher refresh also
 # requires a local display, but template links work from an SSH terminal too.
 refresh_desktop() {
-    local library=$live/core/_rtd_library action=--refresh-desktop
-    [[ -z $root && -n $tools && $handoff == tools-only && -r $live/.rtd-profile ]] || return 0
-    if (( EUID == 0 )); then
-        # A regular elevated worker returns to its unprivileged supervisor.
-        # Direct sudo invocations can use the same identity as the splash.
-        [[ ${RTD_REFRESH_PARENT:-} != 1 && ${SUDO_UID:-0} != 0 ]] || return 0
-        desktop_identity && (( ${#desktop_user[@]} )) || return 0
-    fi
-    if grep -Fq -- '--sync-templates)' "$library"; then
-        if ! "${desktop_user[@]}" bash "$library" --sync-templates; then
-            echo 'RTD installed. Check your Templates folder and retry --sync-templates as your user.' >&2
+        # Refresh user launchers outside the privileged installer.
+        local library=$live/core/_rtd_library action=--refresh-desktop
+        [[ -z $root && -n $tools && $handoff == tools-only && -r $live/.rtd-profile ]] || return 0
+        if (( EUID == 0 )); then
+                # A regular elevated worker returns to its unprivileged supervisor.
+                # Direct sudo invocations can use the same identity as the splash.
+                [[ ${RTD_REFRESH_PARENT:-} != 1 && ${SUDO_UID:-0} != 0 ]] || return 0
+                desktop_identity && (( ${#desktop_user[@]} )) || return 0
         fi
-    fi
-    desktop_session || return 0
-    case $(<"$live/.rtd-profile") in desktop|vdi) ;; *) return 0 ;; esac
-    if [[ -r $live/.rtd-components && ,$(<"$live/.rtd-components"), == *,tweaks,* ]]; then
-        if ! "${desktop_user[@]}" bash "$library" --oem-tweaks; then
-            echo "GNOME preferences pending. Sign in again to retry." >&2
+        if grep -Fq -- '--sync-templates)' "$library"; then
+                if ! "${desktop_user[@]}" bash "$library" --sync-templates; then
+                        echo 'RTD installed. Check your Templates folder and retry --sync-templates as your user.' >&2
+                fi
         fi
-    fi
-    # Rollback may have restored a release with only the login action.
-    if ! grep -Fq -- '--refresh-desktop)' "$library"; then action=--app-folder; fi
-    printf 'Refreshing desktop launchers…\n'
-    if ! "${desktop_user[@]}" bash "$library" "$action"; then
-        printf 'RTD installed. The desktop may keep older icons until your next login.\n' >&2
-    fi
-    return 0
+        desktop_session || return 0
+
+        case $(<"$live/.rtd-profile") in desktop|vdi) ;; *) return 0 ;; esac
+
+        if [[ -r $live/.rtd-components && ,$(<"$live/.rtd-components"), == *,tweaks,* ]]; then
+                if ! "${desktop_user[@]}" bash "$library" --oem-tweaks; then
+                        echo "GNOME preferences pending. Sign in again to retry." >&2
+                fi
+        fi
+        # Rollback may have restored a release with only the login action.
+        if ! grep -Fq -- '--refresh-desktop)' "$library"; then action=--app-folder; fi
+        printf 'Refreshing desktop launchers…\n'
+        if ! "${desktop_user[@]}" bash "$library" "$action"; then
+                printf 'RTD installed. The desktop may keep older icons until your next login.\n' >&2
+        fi
+        return 0
 }
 
 verify_install() {
-    if [[ ! -s $live/.rtd-install.json || ! -s $live/.rtd-profile || $(<"$live/.rtd-profile") != "$profile" ||
-          ! -x $root/usr/local/bin/rtd-self-update ]]; then
-        printf 'RTD registration verification failed: %s\n' "$live" >&2
-        return 1
-    fi
-    [[ $(<"$live/.rtd-components") == "$tools" ]] || {
-        echo "Installed components differ from the requested selection." >&2; return 1
-    }
+        # Check that the selected installation is usable.
+        if [[ ! -s $live/.rtd-install.json || ! -s $live/.rtd-profile || $(<"$live/.rtd-profile") != "$profile" ||
+                        ! -x $root/usr/local/bin/rtd-self-update ]]; then
+                printf 'RTD registration verification failed: %s\n' "$live" >&2
+                return 1
+        fi
+        [[ $(<"$live/.rtd-components") == "$tools" ]] || {
+                echo "Installed components differ from the requested selection." >&2; return 1
+        }
 }
 
 picker_gtk_ready() {
-    python3 -I -c 'import gi; gi.require_version("Gtk", "3.0"); from gi.repository import Gtk, GdkPixbuf' >/dev/null 2>&1
+        # Probe the dependencies of the graphical picker.
+        python3 -I -c 'import gi; gi.require_version("Gtk", "3.0"); from gi.repository import Gtk, GdkPixbuf' >/dev/null 2>&1
 }
 
 dependencies() {
-    local pkg missing=()
-    for pkg in git python3 curl; do
-        command -v "$pkg" >/dev/null || missing+=("$pkg")
-    done
-    [[ -s /etc/ssl/certs/ca-certificates.crt || -s /etc/pki/tls/certs/ca-bundle.crt || -s /etc/ssl/ca-bundle.pem ]] || missing+=(ca-certificates)
-    if [[ $handoff != tools-only ]]; then
-        command -v sudo >/dev/null || missing+=(sudo)
-    fi
-    if [[ $profile != headless && $handoff != tools-only ]]; then
-        command -v xterm >/dev/null || missing+=(xterm)
-    fi
-    if (( ! noninteractive )) && [[ $profile == headless ]]; then
-        command -v dialog >/dev/null || missing+=(dialog)
-    fi
-    if (( ${#missing[@]} )); then install_packages "${missing[@]}" || return 1; fi
-    for pkg in git python3 curl; do
-        command -v "$pkg" >/dev/null || { echo "Missing required command: $pkg" >&2; return 1; }
-    done
-    if (( show_gui )) && ! command -v zenity >/dev/null; then
-        install_packages zenity || printf 'Zenity unavailable; continuing in the terminal.\n' >&2
-    fi
+        # Determine what must be available before fetching components.
+        local pkg missing=()
+
+        for pkg in git python3 curl; do
+                command -v "$pkg" >/dev/null || missing+=("$pkg")
+        done
+
+        [[ -s /etc/ssl/certs/ca-certificates.crt || -s /etc/pki/tls/certs/ca-bundle.crt || -s /etc/ssl/ca-bundle.pem ]] || missing+=(ca-certificates)
+        if [[ $handoff != tools-only ]]; then
+                command -v sudo >/dev/null || missing+=(sudo)
+        fi
+        if [[ $profile != headless && $handoff != tools-only ]]; then
+                command -v xterm >/dev/null || missing+=(xterm)
+        fi
+        if (( ! noninteractive )) && [[ $profile == headless ]]; then
+                command -v dialog >/dev/null || missing+=(dialog)
+        fi
+        if (( ${#missing[@]} )); then install_packages "${missing[@]}" || return 1; fi
+
+        for pkg in git python3 curl; do
+                command -v "$pkg" >/dev/null || { echo "Missing required command: $pkg" >&2; return 1; }
+        done
+
+        if (( show_gui )) && ! command -v zenity >/dev/null; then
+                install_packages zenity || printf 'Zenity unavailable; continuing in the terminal.\n' >&2
+        fi
 }
 
 install_packages() {
-    local -x DEBIAN_FRONTEND=noninteractive
-    if command -v apt-get >/dev/null; then
-        # Debian netinst may still list the installation CD. Use the existing
-        # installer indexes first; refresh only when resolution actually fails.
-        apt-get install -y --no-remove --no-install-recommends "$@" ||
-            { apt-get update && apt-get install -y --no-remove --no-install-recommends "$@"; }
-    elif command -v dnf >/dev/null; then dnf install -y "$@"
-    elif command -v yum >/dev/null; then yum install -y "$@"
-    elif command -v zypper >/dev/null; then zypper --non-interactive install -y "$@"
-    else echo "Install the following prerequisites: $*" >&2; return 1
-    fi
+        # Prepare missing packages with the platform package manager.
+        local -x DEBIAN_FRONTEND=noninteractive
+        if command -v apt-get >/dev/null; then
+                # Debian netinst may still list the installation CD. Use the existing
+                # installer indexes first; refresh only when resolution actually fails.
+                apt-get install -y --no-remove --no-install-recommends "$@" ||
+                        { apt-get update && apt-get install -y --no-remove --no-install-recommends "$@"; }
+        elif command -v dnf >/dev/null; then dnf install -y "$@"
+        elif command -v yum >/dev/null; then yum install -y "$@"
+        elif command -v zypper >/dev/null; then zypper --non-interactive install -y "$@"
+        else echo "Install the following prerequisites: $*" >&2; return 1
+        fi
 }
 
 # Keep the download self-contained: the GUI is just an unprivileged
 # supervisor. Package changes and activation always go through Bash.
 setup_window() {
-    local rc=0 image=""
-    if prepare_theme gtk-3.0; then image=$viewer_theme/logo.png; fi
-    python3 -I - "$script" "$image" "$defaults" "$live" "$@" <<'RTD_GTK' || rc=$?
+        # Present the graphical component selector.
+        local rc=0 image=""
+        if prepare_theme gtk-3.0; then image=$viewer_theme/logo.png; fi
+        python3 -I - "$script" "$image" "$defaults" "$live" "$@" <<'RTD_GTK' || rc=$?
 """Desktop supervisor for the same installer used in the terminal."""
 import codecs
 import os
@@ -972,326 +1029,347 @@ app = Setup()
 Gtk.main()
 sys.exit(app.result)
 RTD_GTK
-    stop_splash
-    return "$rc"
+        stop_splash
+        return "$rc"
 }
 
 # The caller opens descriptor 9 for this target. flock attaches the lock to
 # the open file description, so it remains held by Bash after the probe exits.
 try_setup_lock() {
-    local rc=0
-    if command -v flock >/dev/null; then
-        flock -n -E 75 9 || rc=$?
-    else
-        python3 -I -c '
+        # Attempt to lock the chosen installation target.
+        local rc=0
+        if command -v flock >/dev/null; then
+                flock -n -E 75 9 || rc=$?
+        else
+                python3 -I -c '
 import fcntl, sys
 try:
     fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)
 except BlockingIOError:
     sys.exit(75)
 ' || rc=$?
-    fi
-    if (( rc == 75 )); then
-        echo "Another RTD installation or update is already running for $root/opt/rtd." >&2
-        echo "This request stopped before downloading components. Let the other run finish; retry only if still needed." >&2
-    elif (( rc )); then
-        echo "Could not check the RTD installation lock in $state. Check directory access and retry." >&2
-    fi
-    return "$rc"
+        fi
+        if (( rc == 75 )); then
+                echo "Another RTD installation or update is already running for $root/opt/rtd." >&2
+                echo "This request stopped before downloading components. Let the other run finish; retry only if still needed." >&2
+        elif (( rc )); then
+                echo "Could not check the RTD installation lock in $state. Check directory access and retry." >&2
+        fi
+        return "$rc"
 }
 
 guard_setup() {
-    try_setup_lock || return $?
-    # Older Setup and direct registration use only Core's publication lock.
-    # Probe it briefly, without holding it when we launch Core ourselves.
-    if [[ -f $state/deploy.lock ]]; then
-        try_setup_lock 9<"$state/deploy.lock" || return $?
-    fi
-    # Keep the outer lock in Bash only. A launcher, service or background
-    # process spawned by an installer must not keep Setup locked on exit.
-    run_selected_setup 9>&-
+        # Exclude overlapping installations before downloads start.
+        try_setup_lock || return $?
+        # Older Setup and direct registration use only Core's publication lock.
+        # Probe it briefly, without holding it when we launch Core ourselves.
+        if [[ -f $state/deploy.lock ]]; then
+                try_setup_lock 9<"$state/deploy.lock" || return $?
+        fi
+        # Keep the outer lock in Bash only. A launcher, service or background
+        # process spawned by an installer must not keep Setup locked on exit.
+        run_selected_setup 9>&-
 }
 
 linux_install() {
-    local root="" sources="" profile=auto handoff=tools-only mode=install noninteractive=0 plan=0
-    local script live state arg show_gui=0 defer_splash=0 step=0 automatic=0 interactive=0
-    local requested="" selection="" defaults="" tools="" saved="" gui=0 rc=0 add_templates=0 add_tweaks=0
-    local -a steps=("Check system requirements") original=("$@") flags=() desktop_user=()
-    script=$(readlink -e -- "${BASH_SOURCE[0]}")
-    if (( $# == 0 )); then interactive=1; fi
-    while (( $# )); do
-        arg=$1; shift
-        case $arg in
-            --profile) profile=${1:?missing profile}; shift ;;
-            --root) root=$(realpath -m -- "${1:?missing target}"); shift
-                [[ $root != / ]] || { echo 'Do not use --root for a live installation.' >&2; return 2; } ;;
-            --source-dir) sources=$(realpath -e -- "${1:?missing directory}"); shift ;;
-            --auto) automatic=1; noninteractive=1 ;;
-            --interactive) interactive=1 ;;
-            --templates) add_templates=1 ;;
-            --oem-tweaks) add_tweaks=1 ;;
-            --components) requested=${1:?missing component list}; shift ;;
-            --noninteractive) noninteractive=1 ;;
-            --handoff) handoff=${1:?missing handoff}; shift; noninteractive=1 ;;
-            --update|--repair|--rollback)
-                [[ $mode == install ]] || { usage; return 2; }
-                mode=${arg#--}; noninteractive=1 ;;
-            --plan) plan=1 ;;
-            *) usage >&2; return 2 ;;
-        esac
-    done
-    case $profile in auto|headless|desktop|vdi) ;; *) usage >&2; return 2 ;; esac
-    case $handoff in tools-only|oem|template) ;; *) usage >&2; return 2 ;; esac
-    if (( interactive && noninteractive )) ||
-       [[ $handoff != tools-only && ( $mode != install || ( -n $root && $plan == 0 ) ) ]] ||
-       [[ $mode == rollback && ( -n $requested || $add_templates == 1 || $add_tweaks == 1 ) ]]; then usage >&2; return 2; fi
-    live=$root/opt/rtd
-    state=$root/var/lib/rtd
-    local requested_profile=$profile
-    if [[ $profile == auto ]]; then
-        if [[ -s $live/.rtd-profile ]]; then
-            profile=$(<"$live/.rtd-profile")
-            if [[ -s $live/.rtd-components && $handoff == tools-only && $mode != rollback ]]; then
-                saved=$(<"$live/.rtd-components")
-                case "$profile:$saved" in
-                    headless:core|headless:core,templates) ;;
-                    desktop:core,templates|vdi:core,templates) ;;
-                    desktop:*,tweaks|vdi:*,tweaks)
-                        case ${saved%,tweaks} in
-                            core,desktop|core,desktop,themes|core,desktop,templates|core,desktop,themes,templates) ;;
-                            *) echo "Invalid saved components. Specify --profile explicitly." >&2; return 2 ;;
-                        esac
-                        ;;
-                    desktop:*|vdi:*)
-                        case ${saved%,templates} in
-                            core,desktop|core,themes|core,desktop,themes) ;;
-                            *) echo "Invalid saved components. Specify --profile explicitly." >&2; return 2 ;;
-                        esac
-                        ;;
-                    *) echo "Invalid saved components. Specify --profile explicitly." >&2; return 2 ;;
+        # Stage the Linux components and coordinate installation.
+        local root="" sources="" profile=auto handoff=tools-only mode=install noninteractive=0 plan=0
+        local script live state arg show_gui=0 defer_splash=0 step=0 automatic=0 interactive=0
+        local requested="" selection="" defaults="" tools="" saved="" gui=0 rc=0 add_templates=0 add_tweaks=0
+        local -a steps=("Check system requirements") original=("$@") flags=() desktop_user=()
+        script=$(readlink -e -- "${BASH_SOURCE[0]}")
+        if (( $# == 0 )); then interactive=1; fi
+
+        while (( $# )); do
+                arg=$1; shift
+
+                case $arg in
+                        --profile) profile=${1:?missing profile}; shift ;;
+                        --root) root=$(realpath -m -- "${1:?missing target}"); shift
+                                [[ $root != / ]] || { echo 'Do not use --root for a live installation.' >&2; return 2; } ;;
+                        --source-dir) sources=$(realpath -e -- "${1:?missing directory}"); shift ;;
+                        --auto) automatic=1; noninteractive=1 ;;
+                        --interactive) interactive=1 ;;
+                        --templates) add_templates=1 ;;
+                        --oem-tweaks) add_tweaks=1 ;;
+                        --components) requested=${1:?missing component list}; shift ;;
+                        --noninteractive) noninteractive=1 ;;
+                        --handoff) handoff=${1:?missing handoff}; shift; noninteractive=1 ;;
+                        --update|--repair|--rollback)
+                                [[ $mode == install ]] || { usage; return 2; }
+                                mode=${arg#--}; noninteractive=1 ;;
+                        --plan) plan=1 ;;
+                        *) usage >&2; return 2 ;;
                 esac
-            fi
-        elif { [[ -z $root ]] && desktop_session; } ||
-             compgen -G "$root/usr/share/wayland-sessions/*.desktop" >/dev/null ||
-             compgen -G "$root/usr/share/xsessions/*.desktop" >/dev/null; then
-            profile=desktop
-        else profile=headless
-        fi
-    fi
-    case $profile in
-        headless) defaults=${saved:-core} ;;
-        desktop|vdi) defaults=${saved:-core,desktop,themes} ;;
-        *) usage >&2; return 2 ;;
-    esac
-    if [[ $profile == headless && $handoff == template ]]; then echo "Use the OEM server handoff for headless builds" >&2; return 2; fi
-    if [[ ${RTD_BOOTSTRAP_NO_GUI:-0} != 1 ]] && desktop_session; then
-        gui=1
-        desktop_identity || gui=0
-    fi
 
-    # Additive flags preselect cards. A re-launched picker already carries
-    # the final selection, including any cards the user has unchecked.
-    local extras=""
-    if (( add_templates )); then extras+=,templates; fi
-    if (( add_tweaks )); then extras+=,tweaks; fi
-    if [[ -n $extras ]]; then
-        if [[ -n $requested ]]; then
-            if (( ! interactive )); then requested+=$extras; fi
-        else
-            normalize_selection "$defaults$extras"
-            defaults=$selection
-            selection=""
-        fi
-    fi
-    if [[ -n $requested ]]; then
-        normalize_selection "$requested" || { echo 'Invalid component selection.' >&2; usage >&2; return 2; }
-    elif (( interactive )); then
-        # The unprivileged window owns selection and supervises this same
-        # script with explicit components. No sudo or changes until Install.
-        if (( gui && ! plan && EUID != 0 )) && picker_gtk_ready; then
-            setup_window "${original[@]}" || rc=$?
-            if (( rc != 78 )); then return "$rc"; fi
-            echo 'GTK display unavailable; trying the fallback picker.' >&2
-        fi
-        if (( gui && ! plan )) && command -v zenity >/dev/null; then
-            rc=0
-            choose_zenity || rc=$?
-            if (( rc == 1 )); then echo 'Installation cancelled.'; return 0; fi
-            if (( rc != 0 )); then gui=0; fi
-        fi
-        if [[ -z $selection ]]; then
-            rc=0
-            choose_terminal || rc=$?
-            if (( rc == 1 )); then echo 'Installation cancelled.'; return 0; fi
-            if (( rc != 0 )); then return "$rc"; fi
-        fi
-        if (( ! ${#original[@]} )); then original+=(--interactive); fi
-        original+=(--components "$selection")
-    else
-        selection=$defaults
-    fi
+        done
 
-    tools=${selection%,workstation}
-    if [[ $tools == workstation ]]; then tools=""; fi
-    if [[ -n $requested || $interactive == 1 || $add_tweaks == 1 ]]; then
-        if [[ $tools == core || ( $tools == core,templates && $profile == headless ) ]]; then
-            profile=headless
-        elif [[ $profile != vdi ]]; then
-            profile=desktop
+        case $profile in auto|headless|desktop|vdi) ;; *) usage >&2; return 2 ;; esac
+
+        case $handoff in tools-only|oem|template) ;; *) usage >&2; return 2 ;; esac
+
+        if (( interactive && noninteractive )) ||
+                        [[ $handoff != tools-only && ( $mode != install || ( -n $root && $plan == 0 ) ) ]] ||
+                [[ $mode == rollback && ( -n $requested || $add_templates == 1 || $add_tweaks == 1 ) ]]; then usage >&2; return 2; fi
+        live=$root/opt/rtd
+        state=$root/var/lib/rtd
+        local requested_profile=$profile
+        if [[ $profile == auto ]]; then
+                if [[ -s $live/.rtd-profile ]]; then
+                        profile=$(<"$live/.rtd-profile")
+                        if [[ -s $live/.rtd-components && $handoff == tools-only && $mode != rollback ]]; then
+                                saved=$(<"$live/.rtd-components")
+
+                                case "$profile:$saved" in
+                                        headless:core|headless:core,templates) ;;
+                                        desktop:core,templates|vdi:core,templates) ;;
+                                        desktop:*,tweaks|vdi:*,tweaks)
+
+                                                case ${saved%,tweaks} in
+                                                        core,desktop|core,desktop,themes|core,desktop,templates|core,desktop,themes,templates) ;;
+                                                        *) echo "Invalid saved components. Specify --profile explicitly." >&2; return 2 ;;
+                                                esac
+
+                                        ;;
+                                        desktop:*|vdi:*)
+
+                                                case ${saved%,templates} in
+                                                        core,desktop|core,themes|core,desktop,themes) ;;
+                                                        *) echo "Invalid saved components. Specify --profile explicitly." >&2; return 2 ;;
+                                                esac
+
+                                        ;;
+                                        *) echo "Invalid saved components. Specify --profile explicitly." >&2; return 2 ;;
+                                esac
+
+                        fi
+                elif { [[ -z $root ]] && desktop_session; } ||
+                                compgen -G "$root/usr/share/wayland-sessions/*.desktop" >/dev/null ||
+                                compgen -G "$root/usr/share/xsessions/*.desktop" >/dev/null; then
+                        profile=desktop
+                else profile=headless
+                fi
         fi
-        if [[ $requested_profile != auto && $requested_profile != "$profile" && $interactive == 0 ]]; then
-            echo 'Selected components conflict with --profile.' >&2; return 2
-        fi
-    fi
-    # Unattended media supplies both the profile and its explicit components.
-    # Do not schedule a desktop finalizer without its desktop and theme assets.
-    if [[ $handoff != tools-only ]]; then
-        local guest_tools=${tools%,tweaks}
-        case "$profile:${guest_tools%,templates}:$handoff" in
-            headless:core:oem|desktop:core,desktop,themes:*|vdi:core,desktop,themes:*) ;;
-            *) echo 'OEM handoff requires Core for a server or Core, Desktop and Themes for a desktop.' >&2; return 2 ;;
+
+        case $profile in
+                headless) defaults=${saved:-core} ;;
+                desktop|vdi) defaults=${saved:-core,desktop,themes} ;;
+                *) usage >&2; return 2 ;;
         esac
-    fi
-    # A custom set may lack the bundle manager or theme assets used by
-    # the legacy OEM menus. Only explicit full profiles enter those menus.
-    if [[ -n $root || -n $requested || $interactive == 1 || $tools == *,templates || $tools == *,tweaks ||
-          $tools == core,desktop || $tools == core,themes ]]; then
-        noninteractive=1
-    fi
-    if [[ -n $tools ]]; then printf 'RTD %s: %s (%s, %s)\n' "$mode" "$live" "$profile" "$handoff"; fi
-    if selected workstation; then printf 'Workstation: %s/opt/rtd-virtualization-workstation\n' "$root"; fi
-    if (( plan )); then
-        if [[ $mode != rollback ]]; then
-            if selected core; then echo "RTD-Core-Admin-Tools $core_rev"; fi
-            if selected desktop; then echo "RTD-Desktop-Admin-Tools $desktop_rev"; fi
-            if selected themes; then echo "RTD-Themes $themes_rev"; fi
-            if selected tweaks; then echo "OEM usability: GNOME controls, dock and MOTD (no terminal styling)"; fi
-            if selected templates; then echo "$templates_repo main"; fi
-            if selected workstation; then echo "RTD-Virtualization-Workstation (main or upstream default)"; fi
+
+        if [[ $profile == headless && $handoff == template ]]; then echo "Use the OEM server handoff for headless builds" >&2; return 2; fi
+        if [[ ${RTD_BOOTSTRAP_NO_GUI:-0} != 1 ]] && desktop_session; then
+                gui=1
+                desktop_identity || gui=0
         fi
-        return 0
-    fi
-    if [[ -z $root && $EUID != 0 ]]; then
-        if [[ ${RTD_SETUP_STREAM:-0} == 1 ]] && ! { : </dev/tty; } 2>/dev/null && command -v pkexec >/dev/null; then
-            # Polkit starts in a different directory and clears the environment.
-            if [[ -n $sources ]]; then original+=(--source-dir "$sources"); fi
-            pkexec /bin/bash "$script" "${original[@]}" || return $?
+
+        # Additive flags preselect cards. A re-launched picker already carries
+        # the final selection, including any cards the user has unchecked.
+        local extras=""
+        if (( add_templates )); then extras+=,templates; fi
+        if (( add_tweaks )); then extras+=,tweaks; fi
+        if [[ -n $extras ]]; then
+                if [[ -n $requested ]]; then
+                        if (( ! interactive )); then requested+=$extras; fi
+                else
+                        normalize_selection "$defaults$extras"
+                        defaults=$selection
+                        selection=""
+                fi
+        fi
+        if [[ -n $requested ]]; then
+                normalize_selection "$requested" || { echo 'Invalid component selection.' >&2; usage >&2; return 2; }
+        elif (( interactive )); then
+                # The unprivileged window owns selection and supervises this same
+                # script with explicit components. No sudo or changes until Install.
+                if (( gui && ! plan && EUID != 0 )) && picker_gtk_ready; then
+                        setup_window "${original[@]}" || rc=$?
+                        if (( rc != 78 )); then return "$rc"; fi
+                        echo 'GTK display unavailable; trying the fallback picker.' >&2
+                fi
+                if (( gui && ! plan )) && command -v zenity >/dev/null; then
+                        rc=0
+                        choose_zenity || rc=$?
+                        if (( rc == 1 )); then echo 'Installation cancelled.'; return 0; fi
+                        if (( rc != 0 )); then gui=0; fi
+                fi
+                if [[ -z $selection ]]; then
+                        rc=0
+                        choose_terminal || rc=$?
+                        if (( rc == 1 )); then echo 'Installation cancelled.'; return 0; fi
+                        if (( rc != 0 )); then return "$rc"; fi
+                fi
+                if (( ! ${#original[@]} )); then original+=(--interactive); fi
+                original+=(--components "$selection")
         else
-            RTD_REFRESH_PARENT=1 sudo --preserve-env=RTD_REFRESH_PARENT,DISPLAY,WAYLAND_DISPLAY,XAUTHORITY,XDG_RUNTIME_DIR,DBUS_SESSION_BUS_ADDRESS,XDG_CURRENT_DESKTOP,DESKTOP_SESSION,XDG_SESSION_TYPE,SSH_CONNECTION,SSH_TTY,RTD_BOOTSTRAP_NO_GUI,RTD_SETUP_STREAM,_GIT_PROFILE -H bash "$script" "${original[@]}" || return $?
+                selection=$defaults
         fi
-        refresh_desktop
-        return 0
-    fi
-    if [[ -z $root && -z ${HOME:-} ]]; then export HOME=/root; fi
-    if (( noninteractive )); then export RTD_NONINTERACTIVE=1 DEBIAN_FRONTEND=noninteractive; fi
-    export GIT_TERMINAL_PROMPT=0
-    # Plan, selection, and the unprivileged GUI never own the target lock.
-    if ! command -v flock >/dev/null && ! command -v python3 >/dev/null; then
-        # A minimal live system needs Python for the deployment engine anyway.
-        if [[ -n $root ]]; then echo "RTD Setup requires Python 3 on the test host." >&2; return 1; fi
-        dependencies || return 1
-    fi
-    mkdir -p "$state"
-    if [[ -L $state/setup.lock || -L $state/deploy.lock ]]; then
-        echo "Refusing a redirected installation lock in $state." >&2
-        return 1
-    fi
-    guard_setup 9>>"$state/setup.lock"
+
+        tools=${selection%,workstation}
+        if [[ $tools == workstation ]]; then tools=""; fi
+        if [[ -n $requested || $interactive == 1 || $add_tweaks == 1 ]]; then
+                if [[ $tools == core || ( $tools == core,templates && $profile == headless ) ]]; then
+                        profile=headless
+                elif [[ $profile != vdi ]]; then
+                        profile=desktop
+                fi
+                if [[ $requested_profile != auto && $requested_profile != "$profile" && $interactive == 0 ]]; then
+                        echo 'Selected components conflict with --profile.' >&2; return 2
+                fi
+        fi
+        # Unattended media supplies both the profile and its explicit components.
+        # Do not schedule a desktop finalizer without its desktop and theme assets.
+        if [[ $handoff != tools-only ]]; then
+                local guest_tools=${tools%,tweaks}
+
+                case "$profile:${guest_tools%,templates}:$handoff" in
+                        headless:core:oem|desktop:core,desktop,themes:*|vdi:core,desktop,themes:*) ;;
+                        *) echo 'OEM handoff requires Core for a server or Core, Desktop and Themes for a desktop.' >&2; return 2 ;;
+                esac
+
+        fi
+        # A custom set may lack the bundle manager or theme assets used by
+        # the legacy OEM menus. Only explicit full profiles enter those menus.
+        if [[ -n $root || -n $requested || $interactive == 1 || $tools == *,templates || $tools == *,tweaks ||
+                        $tools == core,desktop || $tools == core,themes ]]; then
+                noninteractive=1
+        fi
+        if [[ -n $tools ]]; then printf 'RTD %s: %s (%s, %s)\n' "$mode" "$live" "$profile" "$handoff"; fi
+        if selected workstation; then printf 'Workstation: %s/opt/rtd-virtualization-workstation\n' "$root"; fi
+        if (( plan )); then
+                if [[ $mode != rollback ]]; then
+                        if selected core; then echo "RTD-Core-Admin-Tools $core_rev"; fi
+                        if selected desktop; then echo "RTD-Desktop-Admin-Tools $desktop_rev"; fi
+                        if selected themes; then echo "RTD-Themes $themes_rev"; fi
+                        if selected tweaks; then echo "OEM usability: GNOME controls, dock and MOTD (no terminal styling)"; fi
+                        if selected templates; then echo "$templates_repo main"; fi
+                        if selected workstation; then echo "RTD-Virtualization-Workstation (main or upstream default)"; fi
+                fi
+                return 0
+        fi
+        if [[ -z $root && $EUID != 0 ]]; then
+                if [[ ${RTD_SETUP_STREAM:-0} == 1 ]] && ! { : </dev/tty; } 2>/dev/null && command -v pkexec >/dev/null; then
+                        # Polkit starts in a different directory and clears the environment.
+                        if [[ -n $sources ]]; then original+=(--source-dir "$sources"); fi
+                        pkexec /bin/bash "$script" "${original[@]}" || return $?
+                else
+                        RTD_REFRESH_PARENT=1 sudo --preserve-env=RTD_REFRESH_PARENT,DISPLAY,WAYLAND_DISPLAY,XAUTHORITY,XDG_RUNTIME_DIR,DBUS_SESSION_BUS_ADDRESS,XDG_CURRENT_DESKTOP,DESKTOP_SESSION,XDG_SESSION_TYPE,SSH_CONNECTION,SSH_TTY,RTD_BOOTSTRAP_NO_GUI,RTD_SETUP_STREAM,_GIT_PROFILE -H bash "$script" "${original[@]}" || return $?
+                fi
+                refresh_desktop
+                return 0
+        fi
+        if [[ -z $root && -z ${HOME:-} ]]; then export HOME=/root; fi
+        if (( noninteractive )); then export RTD_NONINTERACTIVE=1 DEBIAN_FRONTEND=noninteractive; fi
+        export GIT_TERMINAL_PROMPT=0
+        # Plan, selection, and the unprivileged GUI never own the target lock.
+        if ! command -v flock >/dev/null && ! command -v python3 >/dev/null; then
+                # A minimal live system needs Python for the deployment engine anyway.
+                if [[ -n $root ]]; then echo "RTD Setup requires Python 3 on the test host." >&2; return 1; fi
+                dependencies || return 1
+        fi
+        mkdir -p "$state"
+        if [[ -L $state/setup.lock || -L $state/deploy.lock ]]; then
+                echo "Refusing a redirected installation lock in $state." >&2
+                return 1
+        fi
+        guard_setup 9>>"$state/setup.lock"
 }
 
 run_selected_setup() {
-    mkdir -p "$root/var/log/rtd" "$root/opt"
-    if [[ -z $root ]]; then
-        exec > >(tee -a /var/log/rtd/setup.log) 2>&1
-    fi
-    if [[ $mode == rollback ]]; then
-        local engine=$live/core/rtd_install.py
-        [[ -f $engine ]] || engine=$root/opt/.rtd-pending/tree/core/rtd_install.py
-        python3 -I "$engine" --root "${root:-/}" --rollback || return $?
-        refresh_desktop
-        return
-    fi
+        # Run the plan selected by the user or unattended options.
+        mkdir -p "$root/var/log/rtd" "$root/opt"
+        if [[ -z $root ]]; then
+                exec > >(tee -a /var/log/rtd/setup.log) 2>&1
+        fi
+        if [[ $mode == rollback ]]; then
+                local engine=$live/core/rtd_install.py
+                [[ -f $engine ]] || engine=$root/opt/.rtd-pending/tree/core/rtd_install.py
+                python3 -I "$engine" --root "${root:-/}" --rollback || return $?
+                refresh_desktop
+                return
+        fi
 
-    if selected core; then steps+=("Download Core Admin"); fi
-    if selected desktop; then steps+=("Download Desktop Admin"); fi
-    if selected themes; then steps+=("Download Theme Studio Plus! and themes"); fi
-    if selected templates; then steps+=("Download document templates"); fi
-    if selected workstation; then steps+=("Download Virtualization Workstation"); fi
-    if [[ -n $tools ]]; then steps+=("Prepare selected components, install and register RTD tools" "Verify installation"); fi
-    if selected workstation; then steps+=("Install and verify Workstation"); fi
-    if [[ $handoff != tools-only ]]; then steps+=("Configure $handoff handoff"); fi
-    trap cleanup_install EXIT
-    if (( gui && (interactive || ! noninteractive) )) && [[ $profile != headless || $interactive == 1 ]]; then
-        show_gui=1
-        if command -v zenity >/dev/null && command -v curl >/dev/null; then
-            start_splash || { stop_splash; show_gui=0; }
-        else
-            defer_splash=1
+        if selected core; then steps+=("Download Core Admin"); fi
+        if selected desktop; then steps+=("Download Desktop Admin"); fi
+        if selected themes; then steps+=("Download Theme Studio Plus! and themes"); fi
+        if selected templates; then steps+=("Download document templates"); fi
+        if selected workstation; then steps+=("Download Virtualization Workstation"); fi
+        if [[ -n $tools ]]; then steps+=("Prepare selected components, install and register RTD tools" "Verify installation"); fi
+        if selected workstation; then steps+=("Install and verify Workstation"); fi
+        if [[ $handoff != tools-only ]]; then steps+=("Configure $handoff handoff"); fi
+        trap cleanup_install EXIT
+        if (( gui && (interactive || ! noninteractive) )) && [[ $profile != headless || $interactive == 1 ]]; then
+                show_gui=1
+                if command -v zenity >/dev/null && command -v curl >/dev/null; then
+                        start_splash || { stop_splash; show_gui=0; }
+                else
+                        defer_splash=1
+                fi
         fi
-    fi
-    if (( interactive )) && [[ ${RTD_SETUP_STREAM:-0} == 1 || ( -n ${PKEXEC_UID:-} && ! -t 0 ) ]]; then
-        (IFS='|'; printf 'RTD_STEPS:%s\n' "${steps[*]}")
-    fi
-    printf 'RTD_STEP:admin:done\n'
-    run_step prepare_target
-    printf 'RTD_STEP:deps:done\n'
-    if (( defer_splash )); then
-        start_splash || { stop_splash; show_gui=0; }
-    fi
-    if selected core; then run_step checkout core RTD-Core-Admin-Tools "$core_rev"; fi
-    if selected desktop; then run_step checkout desktop RTD-Desktop-Admin-Tools "$desktop_rev"; fi
-    if selected themes; then run_step checkout themes RTD-Themes "$themes_rev"; fi
-    if selected templates; then run_step checkout templates "$templates_repo" main; fi
-    if selected workstation; then run_step checkout workstation RTD-Virtualization-Workstation main; fi
-    printf 'RTD_STEP:clone:done\n'
-    if [[ -n $tools ]]; then
-        if [[ $mode == repair ]]; then flags+=(--repair); fi
-        flags+=(--components "$tools")
-        run_step python3 -I "$stage/core/core/rtd_install.py" --root "${root:-/}" --profile "$profile" \
-            --stage "$stage" --installer "$stage/rtd-me.sh.cmd" "${flags[@]}"
-        run_step verify_install
-    fi
-    if selected workstation; then
-        run_step install_workstation
-    fi
-    printf 'RTD_STEP:stage2:start\n'
-    if [[ -z $root && -n $tools ]]; then
-        rm -f -- "$state/components-ready"
-        if [[ $handoff != tools-only ]]; then
-            run_step bash "$live/core/rtd-oem-enable-config.sh" "$profile" "$handoff"
-        elif (( ! noninteractive )) && [[ -t 0 ]]; then
-            if (( show_gui )); then stop_splash; else unset DISPLAY WAYLAND_DISPLAY; fi
-            RTD_PROFILE=$profile bash "$live/core/rtd-oem-linux-config.sh"
+        if (( interactive )) && [[ ${RTD_SETUP_STREAM:-0} == 1 || ( -n ${PKEXEC_UID:-} && ! -t 0 ) ]]; then
+                (IFS='|'; printf 'RTD_STEPS:%s\n' "${steps[*]}")
         fi
-        mkdir -p "$state"
-        printf '%s\n' "$profile" > "$state/components-ready"
-    fi
-    refresh_desktop
-    printf 'RTD_STEP:complete:done\n'
-    progress "${#steps[@]}"
+        printf 'RTD_STEP:admin:done\n'
+        run_step prepare_target
+        printf 'RTD_STEP:deps:done\n'
+        if (( defer_splash )); then
+                start_splash || { stop_splash; show_gui=0; }
+        fi
+        if selected core; then run_step checkout core RTD-Core-Admin-Tools "$core_rev"; fi
+        if selected desktop; then run_step checkout desktop RTD-Desktop-Admin-Tools "$desktop_rev"; fi
+        if selected themes; then run_step checkout themes RTD-Themes "$themes_rev"; fi
+        if selected templates; then run_step checkout templates "$templates_repo" main; fi
+        if selected workstation; then run_step checkout workstation RTD-Virtualization-Workstation main; fi
+        printf 'RTD_STEP:clone:done\n'
+        if [[ -n $tools ]]; then
+                if [[ $mode == repair ]]; then flags+=(--repair); fi
+                flags+=(--components "$tools")
+                run_step python3 -I "$stage/core/core/rtd_install.py" --root "${root:-/}" --profile "$profile" \
+                        --stage "$stage" --installer "$stage/rtd-me.sh.cmd" "${flags[@]}"
+                run_step verify_install
+        fi
+        if selected workstation; then
+                run_step install_workstation
+        fi
+        printf 'RTD_STEP:stage2:start\n'
+        if [[ -z $root && -n $tools ]]; then
+                rm -f -- "$state/components-ready"
+                if [[ $handoff != tools-only ]]; then
+                        run_step bash "$live/core/rtd-oem-enable-config.sh" "$profile" "$handoff"
+                elif (( ! noninteractive )) && [[ -t 0 ]]; then
+                        if (( show_gui )); then stop_splash; else unset DISPLAY WAYLAND_DISPLAY; fi
+                        RTD_PROFILE=$profile bash "$live/core/rtd-oem-linux-config.sh"
+                fi
+                mkdir -p "$state"
+                printf '%s\n' "$profile" > "$state/components-ready"
+        fi
+        refresh_desktop
+        printf 'RTD_STEP:complete:done\n'
+        progress "${#steps[@]}"
 }
 
 prepare_target() {
-    if [[ -z $root ]]; then dependencies || return 1; fi
-    if [[ -z $stage ]]; then stage=$(mktemp -d "$root/opt/.rtd-fetch.XXXXXXXX") || return 1; fi
-    cp -- "$script" "$stage/rtd-me.sh.cmd"
+        # Prepare the destination for the selected installation.
+        if [[ -z $root ]]; then dependencies || return 1; fi
+        if [[ -z $stage ]]; then stage=$(mktemp -d "$root/opt/.rtd-fetch.XXXXXXXX") || return 1; fi
+        cp -- "$script" "$stage/rtd-me.sh.cmd"
 }
 
 if [[ ${1:-} == --help || ${1:-} == -h ]]; then usage; exit 0; fi
 if [[ $OSTYPE == darwin* ]]; then
-    set -e
-    base="https://raw.githubusercontent.com/$owner/RTD-Desktop-Admin-Tools/$desktop_rev"
-    worker=$(mktemp)
-    trap 'rm -f -- "$worker"' EXIT
-    curl -fsSL "$base/core/rtd-oem-macos-config.sh" -o "$worker"
-    # The native macOS worker already uses unattended defaults.
-    if [[ ${1:-} == --auto ]]; then shift; fi
-    RTD_MACOS_SETUP_RAW_URL="$base" bash "$worker" "$@"
-    exit $?
+        set -e
+        base="https://raw.githubusercontent.com/$owner/RTD-Desktop-Admin-Tools/$desktop_rev"
+        worker=$(mktemp)
+        trap 'rm -f -- "$worker"' EXIT
+        curl -fsSL "$base/core/rtd-oem-macos-config.sh" -o "$worker"
+        # The native macOS worker already uses unattended defaults.
+        if [[ ${1:-} == --auto ]]; then shift; fi
+        RTD_MACOS_SETUP_RAW_URL="$base" bash "$worker" "$@"
+        exit $?
 fi
 if [[ $OSTYPE != linux* || ${BASH_VERSINFO[0]} -lt 4 || ( ${BASH_VERSINFO[0]} == 4 && ${BASH_VERSINFO[1]} -lt 4 ) ]]; then
-    echo "RTD Linux requires Bash 4.4 or newer." >&2
-    exit 1
+        echo "RTD Linux requires Bash 4.4 or newer." >&2
+        exit 1
 fi
 set -eo pipefail
 linux_install "$@"
