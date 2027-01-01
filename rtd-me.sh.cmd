@@ -19,6 +19,7 @@ GOTO :CMDSCRIPT
 #:: Value:        One workflow for the desktop, unattended guests and updates.
 #::               Live desktop installs refresh launchers as the invoking user.
 #::               Retry public Git downloads without credentials, never installation steps.
+#::               Let Themes fetch only the installer payloads it needs.
 #:: Usage:        Start as the user; review --plan before privileged changes.
 #:: Examples:     bash rtd-me.sh.cmd --components core,themes --plan
 #::               bash rtd-me.sh.cmd --auto --oem-tweaks  (opt in to GNOME preferences)
@@ -396,11 +397,15 @@ checkout() {
         fi
     fi
     if (( interactive )); then options=(--progress); fi
+    if [[ $component == themes ]]; then options+=(--filter=blob:none --sparse); fi
     printf 'Fetching %s (%s)\n' "$repo" "$branch"
     # This directory belongs only to this attempt, under the private fetch tree.
     if [[ -e $directory ]]; then rm -r -- "$directory" || return 1; fi
     "${fetch[@]}" clone "${options[@]}" --depth 1 --no-local --single-branch --no-tags --branch "$branch" \
         -- "$url" "$directory" || return 1
+    if [[ $component == themes ]]; then
+        "${fetch[@]}" -C "$directory" sparse-checkout set --no-cone '/*' '!/modules/installer/payloads/' || return 1
+    fi
     revision=$(git -C "$directory" rev-parse --verify "refs/remotes/origin/$branch^{commit}") || return 1
     if [[ $(git -C "$directory" rev-parse HEAD) != "$revision" ]] ||
        ! git -C "$directory" diff-index --quiet "$revision" --; then
