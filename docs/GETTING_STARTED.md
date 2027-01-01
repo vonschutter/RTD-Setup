@@ -131,7 +131,7 @@ Desktop users can find the graphical shortcuts together under **RTD** in the app
 
 ## Verify Theme Studio Plus! after installation
 
-1. Close and reopen **Settings → Appearance → Background**. The GNOME gallery should include the RTD images without using **Add Picture**. The current collection includes 87 wallpapers. Select a thumbnail only if you want to change your background.
+1. Close and reopen **Settings → Appearance → Background**. The GNOME gallery should include the RTD images without using **Add Picture**. Themes includes 87 original backgrounds plus 846 pictures sized for the display. Updates verify and reuse matching pictures before downloading any resolution packs. Select a thumbnail only if you want to change your background.
 
 ![GNOME Appearance showing RTD wallpapers on an openSUSE Tumbleweed guest](images/gnome-backgrounds.png)
 
