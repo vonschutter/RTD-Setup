@@ -96,7 +96,7 @@ New self-updaters fetch Setup into a temporary directory, then run its installer
 
 - [Command reference](https://github.com/vonschutter/RTD-Core-Admin-Tools/blob/main/docs/TOOLS.md)
 - [Simple Support over SSH](https://github.com/vonschutter/RTD-Core-Admin-Tools/tree/main/modules/simple-support-tool.mod)
-- [Theme Studio Plus! guide](https://github.com/vonschutter/RTD-Themes/blob/main/modules/Theme-Studio/README.md) and [screenshot gallery](https://github.com/vonschutter/RTD-Themes/blob/main/doc/GALLERY.md)
+- [Theme Studio Plus! guide](https://github.com/vonschutter/RTD-Themes/blob/main/doc/README.md) and [screenshot gallery](https://github.com/vonschutter/RTD-Themes/blob/main/doc/GALLERY.md)
 - [Desktop guide](https://github.com/vonschutter/RTD-Desktop-Admin-Tools/blob/main/docs/DESKTOP.md)
 - [VM and template workflows](https://github.com/vonschutter/RTD-Core-Admin-Tools/blob/main/docs/VIRTUAL_MACHINES.md)
 - [Virtualization Workstation](https://github.com/vonschutter/RTD-Virtualization-Workstation) installs separately under `/opt/rtd-virtualization-workstation`. Include Core Admin if you want to use its local macOS creation action.

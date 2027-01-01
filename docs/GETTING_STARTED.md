@@ -157,7 +157,7 @@ On a **desktop or VDI** installation, open **RTD → Theme Studio Plus!** or run
 - For a different desktop layout, open **OS Look**. To keep the layout and change the wallpaper and colors, open **Plus!**.
 - For a segmented prompt, open **Terminal**, select your terminal and shell, then choose **Starship · Titus Rounded** or **Starship · Titus Sharp**. Click **Apply terminal theme** and open a new terminal window. **Undo terminal change** reverses the last terminal change independently of the desktop.
 
-If the prompts are missing, close Studio and run `rtd-self-update`. Check for both IDs with `rtd-theme-studio list terminal --search titus`, then reopen Studio. See [the prompts in Bash](https://github.com/vonschutter/RTD-Themes/blob/main/doc/GALLERY.md#titus-prompts) or [troubleshoot fonts and shell settings](https://github.com/vonschutter/RTD-Themes/blob/main/modules/Theme-Studio/README.md#terminal-troubleshooting).
+If the prompts are missing, close Studio and run `rtd-self-update`. Check for both IDs with `rtd-theme-studio list terminal --search titus`, then reopen Studio. See [the prompts in Bash](https://github.com/vonschutter/RTD-Themes/blob/main/doc/GALLERY.md#titus-prompts) or [troubleshoot fonts and shell settings](https://github.com/vonschutter/RTD-Themes/blob/main/doc/README.md#terminal-troubleshooting).
 
 ## Try Simple Support
 
