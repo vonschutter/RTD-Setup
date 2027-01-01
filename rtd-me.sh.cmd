@@ -14,12 +14,14 @@ GOTO :CMDSCRIPT
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 #:: Author(s):	SLS, KLS, NB.  Buffalo Center, IA & Avarua, Cook Islands
-#:: Version:      2.03
+#:: Version:      2.04
 #:: Purpose:      Select and fetch RTD components; coordinate installation and recovery.
 #:: Value:        One workflow for the desktop, unattended guests and updates.
 #::               Live desktop installs refresh launchers as the invoking user.
 #::               Retry public Git downloads without credentials, never installation steps.
 #::               Defer variant archives to the component installer (including older Themes).
+#::               A competing install on the same target exits 75 before component downloads.
+#::               The target guard uses flock or Python 3; --plan never takes a lock.
 #:: Usage:        Start as the user; review --plan before privileged changes.
 #:: Examples:     bash rtd-me.sh.cmd --components core,themes --plan
 #::               bash rtd-me.sh.cmd --auto --oem-tweaks  (opt in to GNOME preferences)
@@ -901,6 +903,11 @@ class Setup(Gtk.Window):
         return False
 
     def failure(self):
+        if self.result == 75 and not self.rows:
+            self.title.set_text("Another RTD installation is running")
+            self.hint.set_text("Let that installation finish. Try again only if you still need these changes.")
+            self.status.set_text("Installation already in progress")
+            return
         self.title.set_text("Installation paused" if self.waiting else "Installation stopped")
         self.hint.set_text("Check the log below and correct the problem before retrying.")
         self.status.set_text(f"Step {self.index + 1} failed" if self.rows else "Could not start")
@@ -967,6 +974,42 @@ sys.exit(app.result)
 RTD_GTK
     stop_splash
     return "$rc"
+}
+
+# The caller opens descriptor 9 for this target. flock attaches the lock to
+# the open file description, so it remains held by Bash after the probe exits.
+try_setup_lock() {
+    local rc=0
+    if command -v flock >/dev/null; then
+        flock -n -E 75 9 || rc=$?
+    else
+        python3 -I -c '
+import fcntl, sys
+try:
+    fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except BlockingIOError:
+    sys.exit(75)
+' || rc=$?
+    fi
+    if (( rc == 75 )); then
+        echo "Another RTD installation or update is already running for $root/opt/rtd." >&2
+        echo "This request stopped before downloading components. Let the other run finish; retry only if still needed." >&2
+    elif (( rc )); then
+        echo "Could not check the RTD installation lock in $state. Check directory access and retry." >&2
+    fi
+    return "$rc"
+}
+
+guard_setup() {
+    try_setup_lock || return $?
+    # Older Setup and direct registration use only Core's publication lock.
+    # Probe it briefly, without holding it when we launch Core ourselves.
+    if [[ -f $state/deploy.lock ]]; then
+        try_setup_lock 9<"$state/deploy.lock" || return $?
+    fi
+    # Keep the outer lock in Bash only. A launcher, service or background
+    # process spawned by an installer must not keep Setup locked on exit.
+    run_selected_setup 9>&-
 }
 
 linux_install() {
@@ -1142,6 +1185,21 @@ linux_install() {
     if [[ -z $root && -z ${HOME:-} ]]; then export HOME=/root; fi
     if (( noninteractive )); then export RTD_NONINTERACTIVE=1 DEBIAN_FRONTEND=noninteractive; fi
     export GIT_TERMINAL_PROMPT=0
+    # Plan, selection, and the unprivileged GUI never own the target lock.
+    if ! command -v flock >/dev/null && ! command -v python3 >/dev/null; then
+        # A minimal live system needs Python for the deployment engine anyway.
+        if [[ -n $root ]]; then echo "RTD Setup requires Python 3 on the test host." >&2; return 1; fi
+        dependencies || return 1
+    fi
+    mkdir -p "$state"
+    if [[ -L $state/setup.lock || -L $state/deploy.lock ]]; then
+        echo "Refusing a redirected installation lock in $state." >&2
+        return 1
+    fi
+    guard_setup 9>>"$state/setup.lock"
+}
+
+run_selected_setup() {
     mkdir -p "$root/var/log/rtd" "$root/opt"
     if [[ -z $root ]]; then
         exec > >(tee -a /var/log/rtd/setup.log) 2>&1

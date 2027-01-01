@@ -170,6 +170,8 @@ You can check how much storage space is left without changing or deleting any fi
 
 ## Recovery
 
+- **Another RTD installation is running (exit 75):** Leave the first installation running and check its result in the original window or `/var/log/rtd/setup.log`. If it completes with the components you wanted, you are done. Otherwise retry once it finishes. Do not remove lock files: their presence alone does not mean Setup is busy.
+
 - **`bash: /home/…/bash: No such file or directory`:** an older Setup mistook the shell name for the installer when launched without a filename. Close that window, [download the current installer](../README.md#install) and run `bash ./rtd-me.sh.cmd` from the directory where you saved it. You do not need to copy Bash into your home directory.
 - **GitHub download failed:** The self-updater and Setup retry public downloads up to three times without asking for GitHub credentials. A failed component download retries only that component, not earlier steps. If an older updater asks for a username, cancel with **Ctrl+C** and run the current Setup installer with `--update`. Check network and repository access if the error persists.
 - **Failed step:** read the last log lines, fix the problem and click **Retry step** or type `r` in the terminal. Setup keeps your choices and completed steps. **Stop** returns an error. For unattended runs, check `/var/log/rtd/setup.log` and rerun the command. If only Workstation installation failed after RTD was verified, retry just Workstation.

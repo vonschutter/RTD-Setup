@@ -8,6 +8,8 @@ Setup owns its [window icon](../docs/images/rtd-setup.svg). Downloaded launches 
 
 ## 1. From selection to installation
 
+After selection and authorization, Setup takes a nonblocking lock on the target’s `var/lib/rtd/setup.lock` before component downloads. It also checks for a deployment already in progress from an older installer. A competing run exits 75 without touching the active transaction. Previews never take the lock. Core separately holds `deploy.lock` around publication, recovery and direct registration. Both locks are released by closing the descriptors, not by deleting files.
+
 ```mermaid
 flowchart TD
     Start["Installer or rtd-self-update"] --> Input{"How is the choice made?"}

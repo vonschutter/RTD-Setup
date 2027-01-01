@@ -1,9 +1,11 @@
-"""Check Setup selections, handoffs, templates and recovery without host changes.
+"""Check Setup contention, selections, handoffs, templates and recovery without host changes.
 
 Run python3 -B -m unittest discover -s tests from RTD-Setup with Bash and Git.
 Private fixtures exercise interactive and unattended use without sudo or network.
 """
+import fcntl
 import os
+import time
 import shutil
 from pathlib import Path
 import subprocess
@@ -292,6 +294,68 @@ echo test > "$menu/rtd-vw.desktop"
                      ("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
                       "commit", "-qm", "fixture")):
             subprocess.run(["git", "-C", repo, *args], check=True)
+
+    def test_busy_installer_or_legacy_deployment_stops_before_checkout(self):
+        state = self.root / "var/lib/rtd"
+        state.mkdir(parents=True)
+        for name in ("setup.lock", "deploy.lock"):
+            with self.subTest(lock=name), (state / name).open("a") as holder:
+                fcntl.flock(holder, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                for mode in ("--update", "--rollback", "--repair"):
+                    output = self.setup(mode, status=75)
+                    self.assertIn("already running", output)
+                    self.assertIn("Let the other run finish", output)
+                    self.assertNotIn("Fetching ", output)
+                    self.assertNotIn("Errno 11", output)
+                self.assertIn("RTD-Core-Admin-Tools", self.setup("--update", "--plan"))
+                self.assertFalse((self.root / "opt").exists())
+                with (state / name).open() as probe, self.assertRaises(BlockingIOError):
+                    fcntl.flock(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        # A leftover lock file is not evidence that an installation is running.
+        self.workstation()
+        self.setup("--components", "workstation", status=16)
+        self.assertIn("Installation complete", self.setup("--components", "workstation"))
+
+    def test_simultaneous_updates_keep_one_download_and_release_on_exit(self):
+        # Hold the first real Setup at the start of its local Git checkout.
+        git = self.sources / "git"
+        git.write_text("""#!/bin/bash
+if [[ $1 == clone ]]; then
+    echo "$$" >> "$FIXTURES/attempts"
+    test ! -e /proc/$$/fd/9 || exit 92
+    echo ready
+    read -r answer < "$FIXTURES/gate"
+fi
+exec "$REAL_GIT" "$@"
+""")
+        git.chmod(0o755)
+        self.workstation()
+        gate = self.sources / "gate"
+        os.mkfifo(gate)
+        env = dict(self.env, PATH=f"{self.sources}:" + os.environ["PATH"],
+                   FIXTURES=str(self.sources), REAL_GIT=shutil.which("git"))
+        command = ["bash", INSTALLER, "--root", self.root, "--source-dir", self.sources,
+                   "--components", "workstation"]
+        with open(self.sources / "output", "w") as log, subprocess.Popen(
+                command, env=env, stdout=log, stderr=subprocess.STDOUT) as first:
+            # Opening the FIFO read/write in the test avoids blocking if the worker fails.
+            with os.fdopen(os.open(gate, os.O_RDWR), "wb", buffering=0) as release:
+                try:
+                    for _ in range(200):
+                        if (self.sources / "attempts").exists() or first.poll() is not None:
+                            break
+                        time.sleep(.025)
+                    self.assertIsNone(first.poll())
+                    self.assertTrue((self.sources / "attempts").exists())
+                    output = self.setup("--update", status=75)
+                    self.assertIn("already running", output)
+                    self.assertNotIn("Fetching", output)
+                finally:
+                    release.write(b"continue\n")
+                    first.wait(timeout=10)
+        self.assertEqual(first.returncode, 16, (self.sources / "output").read_text())
+        self.assertEqual(len((self.sources / "attempts").read_text().splitlines()), 1)
+        self.assertIn("Installation complete", self.setup("--components", "workstation"))
 
     def test_retry_does_not_repeat_download_or_install_core(self):
         self.workstation()
