@@ -19,7 +19,7 @@ GOTO :CMDSCRIPT
 #:: Value:        One workflow for the desktop, unattended guests and updates.
 #::               Live desktop installs refresh launchers as the invoking user.
 #::               Retry public Git downloads without credentials, never installation steps.
-#::               Defer variant archives to the component installer (including older Themes).
+#::               Let Themes reuse installed blobs before fetching changes; support older variants.
 #::               A competing install on the same target exits 75 before component downloads.
 #::               The target guard uses flock or Python 3; --plan never takes a lock.
 #:: Usage:        Start as the user; review --plan before privileged changes.
@@ -441,19 +441,31 @@ checkout() {
                 fi
         fi
         if (( interactive )); then options=(--progress); fi
-        if [[ $component == themes ]]; then options+=(--filter=blob:none --sparse); fi
+        if [[ $component == themes ]]; then options+=(--filter=blob:none --no-checkout); fi
         printf 'Fetching %s (%s)\n' "$repo" "$branch"
         # This directory belongs only to this attempt, under the private fetch tree.
         if [[ -e $directory ]]; then rm -r -- "$directory" || return 1; fi
         "${fetch[@]}" clone "${options[@]}" --depth 1 --no-local --single-branch --no-tags --branch "$branch" \
                 -- "$url" "$directory" || return 1
-        if [[ $component == themes ]]; then
-                "${fetch[@]}" -C "$directory" sparse-checkout set --no-cone '/*' '!/modules/installer/payloads/' \
-                        '!/payload/*/variants/' || return 1
-        fi
         revision=$(git -C "$directory" rev-parse --verify "refs/remotes/origin/$branch^{commit}") || return 1
-        if [[ $(git -C "$directory" rev-parse HEAD) != "$revision" ]] ||
-                        ! git -C "$directory" diff-index --quiet "$revision" --; then
+        [[ $(git -C "$directory" rev-parse HEAD) == "$revision" ]] || return 1
+        if [[ $component == themes ]]; then
+                local installer=$directory/modules/installer/install.py descriptor=$directory/modules/installer/install.json
+                "${fetch[@]}" -C "$directory" sparse-checkout set --no-cone \
+                        '/modules/installer/install.py' '/modules/installer/install.json' || return 1
+                "${fetch[@]}" -C "$directory" read-tree -mu HEAD || return 1
+                git -C "$directory" diff-index --quiet "$revision" -- || return 1
+                if [[ -f $descriptor && ! -L $descriptor ]] && python3 -I -c \
+                        'import json,sys; sys.exit(json.load(open(sys.argv[1])).get("checkout") != "incremental")' "$descriptor"; then
+                        [[ -f $installer && ! -L $installer ]] || return 1
+                        python3 -I -B "$installer" --checkout "$root/opt/rtd/themes" managed || return 1
+                else
+                        # Local mirrors created before Themes gained its checkout phase.
+                        "${fetch[@]}" -C "$directory" sparse-checkout set --no-cone '/*' '!/modules/installer/payloads/' \
+                                '!/payload/*/variants/' || return 1
+                fi
+        fi
+        if ! git -C "$directory" diff-index --quiet "$revision" --; then
                 echo "Checkout verification failed: $repo ($branch)" >&2; return 1
         fi
         printf '%s: %s\n' "$repo" "$revision"

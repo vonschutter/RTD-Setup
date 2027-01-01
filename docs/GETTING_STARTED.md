@@ -10,7 +10,7 @@ Use Bash 4.4 or newer on Linux. Check the target with `hostname` and `cat /etc/o
 
 ## Desktop theme prerequisites
 
-Setup checks GTK 3 for its own optional picker. When you select Themes, its installer tries local archive readers before requesting another one and retrying. It stages 40 icon variants, 87 original wallpapers and the closest display size for 846 additional pictures before Core activates the installation. Allow room for the previous tree as well as the new checkout and extracted artwork. To repair an older tools-only install, run the current installer with `--repair` and the existing profile.
+Setup checks GTK 3 for its own optional picker. When you select Themes, its installer tries local archive readers before requesting another one and retrying. It stages 40 icon variants, 87 RTD backgrounds and 846 categorized wallpapers rendered from local masters before Core activates the installation. Allow room for the previous tree as well as the new checkout and extracted artwork. To repair an older tools-only install, run the current installer with `--repair` and the existing profile.
 
 All live Linux installations that include Theme Studio Plus! check Python 3.10+, GTK 4, Libadwaita, SVG loading, Bubblewrap, font tools, Sass, GLib compilers and XML tools. On a GNOME host, the Themes installer also prepares User Themes, Dash to Panel and Dash to Dock. It checks existing copies, tries distribution packages, then requests a version-matched release from extensions.gnome.org if needed. No GNOME desktop is installed on other desktops. Headless, Desktop Admin without Themes, plan-only and isolated test installs skip host provisioning. A test root still needs a local archive reader.
 
@@ -131,7 +131,7 @@ Desktop users can find the graphical shortcuts together under **RTD** in the app
 
 ## Verify Theme Studio Plus! after installation
 
-1. Close and reopen **Settings → Appearance → Background**. The GNOME gallery should include the RTD images without using **Add Picture**. Themes includes 87 original backgrounds plus 846 pictures sized for the display. Updates verify and reuse matching pictures before downloading any resolution packs. Select a thumbnail only if you want to change your background.
+1. Close and reopen **Settings → Appearance → Background**. The GNOME gallery should include the RTD images without using **Add Picture**. Themes includes 87 original backgrounds plus 846 pictures sized for the display. The first upgrade downloads the master library. Later updates reuse matching files. To fit a different display offline, reapply a selection in Theme Studio. Select a thumbnail only if you want to change your background.
 
 ![GNOME Appearance showing RTD wallpapers on an openSUSE Tumbleweed guest](images/gnome-backgrounds.png)
 
