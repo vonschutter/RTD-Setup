@@ -35,6 +35,8 @@ GOTO :CMDSCRIPT
 #::               account (locked password); never pass credentials in guest options.
 #::               --handoff template --guest-user builder prepares a fresh image
 #::               for a new owner. Never request it on an existing workstation.
+#::               Windows guest: rtd-me.sh.cmd --auto (elevated Windows PowerShell,
+#::               Minimal preset and standard apps; Workstation owns drivers and sealing).
 #:: Dependencies: Bash and a native package manager. Setup installs missing Git,
 #::               curl and Python 3 before fetching the selected components.
 # Check the source at top level: inside a function Bash can report "bash"
@@ -1567,6 +1569,9 @@ exit $?
 
 : <<'RTD_BATCH_SECTION'
 :CMDSCRIPT
+:: Workstation already installed the guest agent and will seal only after
+:: user jobs. Run Core directly, never the interactive splash or its timer.
+@if /i "%~1"=="--auto" goto RTD_UNATTENDED
 @title			-	RTD System System Management Bootstrap Script      -
 ::
 ::
@@ -1774,6 +1779,15 @@ endlocal
 	echo :::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 	pause
 goto end
+
+:RTD_UNATTENDED
+@echo off
+setlocal
+set "worker=%SystemDrive%\RTD\core\rtd-oem-windows-setup.ps1"
+powershell.exe -NoProfile -NonInteractive -Command "$ErrorActionPreference='Stop'; if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Administrator required' }; [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; New-Item -ItemType Directory -Force (Split-Path $env:worker) | Out-Null; Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/vonschutter/RTD-Core-Admin-Tools/main/core/rtd-oem-windows-setup.ps1' -OutFile $env:worker; if (!(Get-Item $env:worker).Length) { throw 'Empty RTD worker' }"
+if errorlevel 1 exit /b 1
+powershell.exe -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "%worker%" -Preset Minimal -SkipGuestTools -SkipSysprep
+exit /b %errorlevel%
 
 :end
 RTD_BATCH_SECTION

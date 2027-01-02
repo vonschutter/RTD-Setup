@@ -29,6 +29,16 @@ INSTALLER = Path(__file__).resolve().parents[1] / "rtd-me.sh.cmd"
 
 
 class InstallerTests(unittest.TestCase):
+    def test_windows_auto_delegates_to_core_without_owning_seal(self):
+        batch = INSTALLER.read_text().split("\n:CMDSCRIPT\n")[1]
+        self.assertIn('"--auto" goto RTD_UNATTENDED', batch)
+        worker = batch.split("\n:RTD_UNATTENDED\n")[1]
+        self.assertIn("RTD-Core-Admin-Tools/main/core/rtd-oem-windows-setup.ps1", worker)
+        self.assertIn("-NonInteractive", worker)
+        self.assertIn("-Preset Minimal -SkipGuestTools -SkipSysprep", worker)
+        self.assertNotIn("splash", worker)
+        self.assertIn("exit /b %errorlevel%", worker)
+
     def setUp(self):
         # Create local component repositories and a disposable installation root.
         temp = tempfile.TemporaryDirectory()
