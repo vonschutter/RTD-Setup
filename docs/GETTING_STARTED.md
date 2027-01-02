@@ -63,7 +63,7 @@ bash rtd-me.sh.cmd --auto --components all
 | `--profile desktop` or `--profile vdi` | Include both tool repositories and Themes. Use an explicit profile in guests and chroots. |
 | `--noninteractive` | Skip interactive setup, suitable for provisioning and SSH. |
 | `--handoff tools-only` | Noninteractive tools only. Use this when an external builder owns guest verification and shutdown. |
-| `--handoff workstation` | Desktop or VDI only. Prepare the guest; Workstation stages one authorized login, without factory resealing. |
+| `--handoff workstation` | Desktop or VDI only. Prepare the guest; Setup can stage one authorized graphical login, without factory resealing or console autologin. |
 | `--handoff oem` | Set up login greetings; on desktops also schedule OEM setup. |
 | `--handoff template` | Desktop or VDI only. Schedule supported template finalization; unsupported cases use manual OEM setup. |
 | `--update` | Fetch the current `main` branch of each selected component without replaying first-login workflows. |
@@ -80,9 +80,13 @@ Core generates the late command for preseed, Kickstart and Ubuntu autoinstall. S
 
 ```bash
 bash rtd-me.sh.cmd --auto --components core --profile headless --handoff oem
-bash rtd-me.sh.cmd --auto --components core,desktop --profile desktop --handoff workstation
+bash rtd-me.sh.cmd --auto --components core,desktop --profile desktop --handoff workstation --guest-user alice --first-login ubuntu-gnome
 bash rtd-me.sh.cmd --auto --components core,desktop --profile vdi --handoff template
 ```
+
+**Guest accounts:** use `--guest-user NAME` to reuse an installer-created account. Optional `--guest-group GROUP` adds membership without removing existing groups. If cloud-init has not finished, the installed Bash library completes the request at boot. Only use `--create-user` when the OS installer is not creating the account. It creates a missing user with a home, Bash and a locked password; arrange credentials separately. Setup never resets existing passwords or SSH keys.
+
+**First login:** add `--first-login PRESET` (for example `ubuntu-gnome`, `fedora-kde` or `default`) to a workstation handoff. This allows one local graphical sign-in and a privileged Software Bundles window. Keep console access private. For a Workstation template add `--on-clone`: the template and temporary identity-reset boots skip login; the clone must have a different VM UUID. This is not the factory `--handoff template` workflow. Missing options never infer consent for autologin.
 
 Guest handoffs install **Base command-line tools** before writing the readiness marker. A desktop also gets the Wayland wallpaper pair. On first owner login, the installed Setup applies the wallpaper as the user and checks software as administrator. On GNOME it installs Applications Menu, Dash to Dock, Dash to Panel, Tiling Shell, AppIndicator and Caffeine. Enable the preferred layout after signing out and back in; avoid enabling both docks together. Software Bundles offers Theme Studio Plus! by default and Workstation as an optional extra before normal package selection.
 

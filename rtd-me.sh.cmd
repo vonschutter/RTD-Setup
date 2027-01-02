@@ -14,7 +14,7 @@ GOTO :CMDSCRIPT
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 #:: Author(s):	SLS, KLS, NB.  Buffalo Center, IA & Avarua, Cook Islands
-#:: Version:      2.06
+#:: Version:      2.07
 #:: Purpose:      Select and fetch RTD components; coordinate installation and recovery.
 #:: Value:        One workflow for the desktop, unattended guests and updates.
 #::               Live desktop installs refresh launchers as the invoking user.
@@ -30,6 +30,9 @@ GOTO :CMDSCRIPT
 #::               bash /opt/rtd/rtd-me.sh.cmd --login-user  (repair own X11 startup)
 #::               --handoff workstation prepares a guest without factory account changes.
 #::               First login runs desktop preferences as the user, software as root.
+#::               --guest-user alice --guest-group sudo --first-login ubuntu-gnome
+#::               uses the installed account. Only --create-user creates a missing
+#::               account (locked password); never pass credentials in guest options.
 #:: Dependencies: Bash and a native package manager. Setup installs missing Git,
 #::               curl and Python 3 before fetching the selected components.
 # Check the source at top level: inside a function Bash can report "bash"
@@ -98,7 +101,14 @@ Usage: bash rtd-me.sh.cmd [--auto|--interactive|--noninteractive]
 Installed copy: --login-user | --enable-xhost | --login-system [quotes-file]
 Desktop login: --first-desktop (user), --first-login-workstation or
 --first-login-bundle-manager (factory handoff only, root).
---handoff workstation leaves session and clone management to Workstation.
+Guest options: --guest-user NAME [--create-user] [--guest-group GROUP]
+               [--first-login SESSION [--on-clone]]
+Use with --handoff workstation on a desktop or --handoff oem on a server.
+The OS normally creates the account. --create-user creates it only if absent,
+with a home and a locked password. Existing passwords and SSH keys are untouched.
+--first-login (workstation only) enables one local graphical sign-in and opens
+Software Bundles as administrator. Use a preset like ubuntu-gnome or default.
+--on-clone waits for a new VM UUID. Neither option triggers factory resealing.
 No arguments: choose components in the desktop window or terminal.
 --auto uses the saved selection or detects the desktop, without setup questions.
 --interactive also shows the chooser with --root or --source-dir.
@@ -1106,8 +1116,31 @@ guard_setup() {
         run_selected_setup 9>&-
 }
 
+validate_guest_options() {
+        # The same validation protects plans, installations and direct repair calls.
+        # Only simple identifiers may reach account tools or a systemd unit.
+        local profile=$1 handoff=$2 user=$3 group=$4 create=$5 session=$6 clone=$7
+        [[ $create =~ ^[01]$ && $clone =~ ^[01]$ ]] || return 2
+        if [[ -z $user ]]; then
+                [[ -z $group && -z $session && $create == 0 && $clone == 0 ]] || return 2
+                return 0
+        fi
+
+        case "$profile:$handoff" in
+                headless:oem) [[ -z $session ]] || return 2 ;;
+                desktop:workstation|vdi:workstation) ;;
+                *) return 2 ;;
+        esac
+
+        [[ $user =~ ^[a-z][a-z0-9_-]{0,30}$ && $user != root ]] || return 2
+        [[ -z $group || ( $group =~ ^[a-z][a-z0-9_-]{0,30}$ && $group != root ) ]] || return 2
+        [[ -z $session || $session =~ ^[a-z0-9][a-z0-9-]{0,63}$ ]] || return 2
+        [[ $clone == 0 || -n $session ]] || return 2
+}
+
 linux_install() {
         # Stage the Linux components and coordinate installation.
+        local guest_user="" guest_group="" create_user=0 guest_session="" on_clone=0
         local root="" sources="" profile=auto handoff=tools-only mode=install noninteractive=0 plan=0
         local script live state arg show_gui=0 defer_splash=0 step=0 automatic=0 interactive=0
         local requested="" selection="" defaults="" tools="" saved="" gui=0 rc=0 add_templates=0 add_tweaks=0
@@ -1129,6 +1162,11 @@ linux_install() {
                         --oem-tweaks) add_tweaks=1 ;;
                         --components) requested=${1:?missing component list}; shift ;;
                         --noninteractive) noninteractive=1 ;;
+                        --guest-user) guest_user=${1:?missing guest username}; shift ;;
+                        --guest-group) guest_group=${1:?missing guest group}; shift ;;
+                        --create-user) create_user=1 ;;
+                        --first-login) guest_session=${1:?missing session preset}; shift ;;
+                        --on-clone) on_clone=1 ;;
                         --handoff) handoff=${1:?missing handoff}; shift; noninteractive=1 ;;
                         --update|--repair|--rollback)
                                 [[ $mode == install ]] || { usage; return 2; }
@@ -1252,6 +1290,9 @@ linux_install() {
                         echo 'Selected components conflict with --profile.' >&2; return 2
                 fi
         fi
+        local -a guest_options=("$guest_user" "$guest_group" "$create_user" "$guest_session" "$on_clone")
+        validate_guest_options "$profile" "$handoff" "${guest_options[@]}" || { usage >&2; return 2; }
+
         # Unattended media supplies both the profile and its explicit components.
         # Desktop owns the minimum wallpaper pair. Full Themes is optional.
         if [[ $handoff != tools-only ]]; then
@@ -1272,6 +1313,14 @@ linux_install() {
         if [[ -n $tools ]]; then printf 'RTD %s: %s (%s, %s)\n' "$mode" "$live" "$profile" "$handoff"; fi
         if selected workstation; then printf 'Workstation: %s/opt/rtd-virtualization-workstation\n' "$root"; fi
         if (( plan )); then
+                if [[ -n $guest_user ]]; then
+                        printf 'Guest account: %s (group: %s, create if missing: %s)\n' "$guest_user" "${guest_group:-unchanged}" "$create_user"
+                fi
+
+                if [[ -n $guest_session ]]; then
+                        printf 'One graphical login: %s (wait for clone: %s)\n' "$guest_session" "$on_clone"
+                fi
+
                 if [[ $mode != rollback ]]; then
                         if selected core; then echo "RTD-Core-Admin-Tools $core_rev"; fi
                         if selected desktop; then echo "RTD-Desktop-Admin-Tools $desktop_rev"; fi
@@ -1370,7 +1419,7 @@ run_selected_setup() {
         if [[ -z $root && -n $tools ]]; then
                 rm -f -- "$state/components-ready"
                 if [[ $handoff != tools-only ]]; then
-                        run_step bash "$live/rtd-me.sh.cmd" --prepare-guest "$profile" "$handoff"
+                        run_step bash "$live/rtd-me.sh.cmd" --prepare-guest "$profile" "$handoff" "${guest_options[@]}"
                 elif (( ! noninteractive )) && [[ -t 0 ]]; then
                         if (( show_gui )); then stop_splash; else unset DISPLAY WAYLAND_DISPLAY; fi
                         RTD_PROFILE=$profile bash "$live/core/rtd-oem-linux-config.sh"
@@ -1424,6 +1473,9 @@ installed_action() {
                 --enable-xhost) rtd_login::configure_xhost "$HOME/.bashrc" enable ;;
                 --login-system) rtd_login::system_greeting "${2:-}" ;;
                 --first-desktop) oem::guest_wallpaper ;;
+                --guest-boot) rtd_login::guest_boot "${@:2}" ;;
+                --guest-cleanup) rtd_login::guest_cleanup "${@:2}" ;;
+                --guest-session) rtd_login::guest_session "${@:2}" ;;
                 --prepare-guest)
                         (( EUID == 0 )) || return 1
 
@@ -1432,6 +1484,8 @@ installed_action() {
                                 *) usage >&2; return 2 ;;
                         esac
 
+                        local -a options=("${4:-}" "${5:-}" "${6:-0}" "${7:-}" "${8:-0}")
+                        validate_guest_options "$2" "$3" "${options[@]}" || { usage >&2; return 2; }
                         export RTD_NONINTERACTIVE=1 DEBIAN_FRONTEND=noninteractive
                         _CONFIG_DIR=$CONFIG_DIR
                         mkdir -p "$CONFIG_DIR" "$_LOG_DIR" || return 1
@@ -1447,7 +1501,10 @@ installed_action() {
                         fi
 
                         # Workstation gets desktop networking and greetings, never factory account changes.
-                        rtd_oem_enable::run "$2" "$3"
+                        rtd_oem_enable::run "$2" "$3" || return 1
+                        if [[ -n ${4:-} ]]; then
+                                rtd_login::stage_guest "${options[@]}" || return 1
+                        fi
                 ;;
                 --first-login-oem)
                         (( EUID != 0 )) || return 1
@@ -1470,7 +1527,7 @@ installed_action() {
 }
 
 case ${1:-} in
-        --login-user|--enable-xhost|--login-system|--prepare-guest|--first-desktop|--first-login-oem|--first-login-workstation|--first-login-bundle-manager)
+        --login-user|--enable-xhost|--login-system|--prepare-guest|--first-desktop|--guest-boot|--guest-cleanup|--guest-session|--first-login-oem|--first-login-workstation|--first-login-bundle-manager)
                 installed_action "$@"
                 exit $?
         ;;

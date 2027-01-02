@@ -2,7 +2,7 @@
 
 [Start here](../README.md) · [Installation options](GETTING_STARTED.md) · [Core architecture](https://github.com/vonschutter/RTD-Core-Admin-Tools/blob/main/docs/ARCHITECTURE.md)
 
-Setup answers two questions: **which components does this machine need**, and **how can the new installation replace the old one safely?** Tools-only installs leave appearance alone. Explicit guest handoffs use Core’s Base CLI recipe, Desktop’s wallpaper pair and the installed Setup’s first-login actions. Workstation authenticates the graphical session; it does not install RTD components itself. The same [installer](../rtd-me.sh.cmd) handles a checkout, streamed input and a self-update.
+Setup answers two questions: **which components does this machine need**, and **how can the new installation replace the old one safely?** Tools-only installs leave appearance alone. Explicit guest handoffs use Core’s Base CLI recipe, Desktop’s wallpaper pair and the installed Setup’s first-login actions. Workstation sends the requested account and session options and checks the guest receipt. Setup loads Core’s Bash library to prepare the account, register the login action and verify the active local seat. This does not require the Workstation application inside the guest. The same [installer](../rtd-me.sh.cmd) handles a checkout, streamed input and a self-update.
 
 Setup owns its [window icon](../docs/images/rtd-setup.svg). Downloaded launches use the same checksum-verified artwork as a checkout. Application icons come from their respective modules, not the installer or a system icon pack. [RTD icon guide](https://github.com/vonschutter/RTD-Core-Admin-Tools/blob/main/docs/ICON_DESIGN.md)
 
@@ -33,6 +33,7 @@ flowchart TD
     Tools -->|Workstation selected| VM["Workstation runs its own installer"]
     Publish --> Handoff{"Guest handoff?"}
     Handoff -->|Tools only| Done["Ready for use"]
+    Handoff -->|Workstation| Login["Complete guest account and optional one-time login"]
     Handoff -->|OEM or template| Guest["Configure first login or template finalization"]
 ```
 

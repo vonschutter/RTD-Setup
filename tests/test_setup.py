@@ -262,6 +262,25 @@ esac
         self.setup("--auto", "--components", "core", "--handoff", "oem", status=2)
         self.assertFalse(self.root.exists())
 
+    def test_guest_login_requires_explicit_account_and_safe_handoff(self):
+        desk = ("--auto", "--components", "core,desktop", "--profile", "vdi", "--handoff", "workstation")
+        server = ("--auto", "--components", "core", "--profile", "headless", "--handoff", "oem")
+        account = ("--guest-user", "alice", "--guest-group", "lab")
+        session = ("--first-login", "ubuntu-gnome")
+        plan = self.setup(*desk, *account, *session, "--on-clone", "--plan")
+        self.assertIn("Guest account: alice (group: lab, create if missing: 0)", plan)
+        self.assertIn("One graphical login: ubuntu-gnome (wait for clone: 1)", plan)
+        plan = self.setup(*server, *account, "--create-user", "--plan")
+        self.assertIn("create if missing: 1", plan)
+        self.assertNotIn("graphical login", plan)
+        for args in ((*desk, *session), (*desk, *account, "--on-clone"),
+                     (*server, *account, *session), (*desk, "--guest-user", "root"),
+                     (*desk, "--guest-user", "x;id"), (*desk, *account, "--first-login", "../bad"),
+                     (*desk, "--create-user"), (*desk, *account, "--guest-group", "root"),
+                     ("--components", "desktop", *account, *session, "--plan")):
+            self.setup(*args, "--plan", status=2)
+        self.assertFalse(self.root.exists())
+
     def test_installed_guest_actions_do_not_install_twice_or_reseal_workstation(self):
         # Run against a tiny isolated library. Never grant privileges or install software.
         script = self.sources / INSTALLER.name
@@ -275,6 +294,10 @@ oem::minimum_software() { echo minimum; }
 software::ensure_capability() { echo "ensure $*"; }
 rtd_oem_enable::run() { echo "prepare $*"; }
 oem::guest_software() { echo "guest $RTD_FIRST_LOGIN"; }
+rtd_login::stage_guest() { echo "stage $*"; }
+rtd_login::guest_session() { echo "session $*"; }
+rtd_login::guest_boot() { echo "boot $*"; }
+rtd_login::guest_cleanup() { echo "cleanup $*"; }
 ''')
         photos = self.sources / "wallpaper"
         photos.mkdir()
@@ -288,6 +311,13 @@ oem::guest_software() { echo "guest $RTD_FIRST_LOGIN"; }
             self.assertEqual(output.count("minimum"), 1)
             self.assertEqual("gtk3-python" in output, profile != "headless")
             self.assertIn(f"prepare {profile} {mode}", output)
+            self.assertNotIn("stage ", output)
+        output = subprocess.check_output(["bash", script, "--prepare-guest", "vdi", "workstation",
+                                          "alice", "lab", "0", "ubuntu-gnome", "1"], text=True)
+        self.assertIn("stage alice lab 0 ubuntu-gnome 1", output)
+        for action in ("boot", "session", "cleanup"):
+            output = subprocess.check_output(["bash", script, "--guest-" + action, "alice"], text=True)
+            self.assertEqual(output.strip(), action + " alice")
         output = subprocess.check_output(["bash", script, "--first-login-workstation"], text=True)
         self.assertEqual(output.splitlines(), ["guest 1", "picker"])
 
