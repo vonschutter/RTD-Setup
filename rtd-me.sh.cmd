@@ -47,6 +47,7 @@ if [[ $OSTYPE == linux* && ! -f ${BASH_SOURCE[0]:-} ]]; then
                 dir=$(mktemp -d "${TMPDIR:-/tmp}/rtd-launch.XXXXXXXX")
                 installer=$dir/rtd-me.sh.cmd
                 trap 'rm -f -- "$installer"; rmdir -- "$dir"' EXIT
+                
                 if [[ -z ${BASH_SOURCE[0]:-} && -n ${BASH_EXECUTION_STRING:-} ]]; then
                         # bash -c "$(…)" already holds the whole download. Never relaunch
                         # an enclosing shell command (for example an eval wrapper) as root.
@@ -71,14 +72,17 @@ if [[ $OSTYPE == linux* && ! -f ${BASH_SOURCE[0]:-} ]]; then
                         echo 'Cannot read the installer source. Save it and run: bash ./rtd-me.sh.cmd' >&2
                         exit 2
                 fi
+                
                 if [[ $(tail -n 1 "$installer") != RTD_BATCH_SECTION ]] || ! bash -n "$installer"; then
                         echo 'Incomplete RTD Setup download. Download rtd-me.sh.cmd again and retry.' >&2
                         exit 1
                 fi
+                
                 bash "$installer" "$@"
         )
         exit $?
 fi
+
 if [[ $OSTYPE == linux* ]] && (return 0 2>/dev/null); then
         # Sourcing a saved installer should not change or exit the caller's shell.
         bash -- "${BASH_SOURCE[0]}" "$@"
@@ -137,6 +141,7 @@ viewer_pid=
 viewer_theme=
 viewer_markup=0
 stage=
+
 desktop_session() {
         # Check whether Setup can display a graphical interface.
         [[ -n ${DISPLAY:-}${WAYLAND_DISPLAY:-} && -z ${SSH_CONNECTION:-}${SSH_TTY:-} ]] &&
