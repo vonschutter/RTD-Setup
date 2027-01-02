@@ -14,7 +14,7 @@ GOTO :CMDSCRIPT
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 #:: Author(s):	SLS, KLS, NB.  Buffalo Center, IA & Avarua, Cook Islands
-#:: Version:      2.04
+#:: Version:      2.05
 #:: Purpose:      Select and fetch RTD components; coordinate installation and recovery.
 #:: Value:        One workflow for the desktop, unattended guests and updates.
 #::               Live desktop installs refresh launchers as the invoking user.
@@ -27,6 +27,9 @@ GOTO :CMDSCRIPT
 #::               bash rtd-me.sh.cmd --auto --oem-tweaks  (opt in to GNOME preferences)
 #::               bash rtd-me.sh.cmd --auto --templates  (also link the shared templates)
 #::               bash rtd-me.sh.cmd --auto --components core --profile headless --handoff oem
+#::               bash /opt/rtd/rtd-me.sh.cmd --login-user  (repair own X11 startup)
+#::               --handoff workstation prepares a guest without factory account changes.
+#::               First login runs desktop preferences as the user, software as root.
 #:: Dependencies: Bash, Git, curl, Python 3 and the selected component installers.
 # Check the source at top level: inside a function Bash can report "bash"
 # for stdin. The GUI, privilege handoff and installed copy need a real file.
@@ -89,8 +92,12 @@ usage() {
         cat <<'HELP'
 Usage: bash rtd-me.sh.cmd [--auto|--interactive|--noninteractive]
        [--templates] [--oem-tweaks] [--components core,desktop,themes,templates,tweaks,workstation] [--profile auto|headless|desktop|vdi]
-       [--handoff tools-only|oem|template] [--update|--repair|--rollback] [--plan]
+       [--handoff tools-only|oem|template|workstation] [--update|--repair|--rollback] [--plan]
        [--source-dir DIRECTORY] [--root DIRECTORY]
+Installed copy: --login-user | --enable-xhost | --login-system [quotes-file]
+Desktop login: --first-desktop (user), --first-login-workstation or
+--first-login-bundle-manager (factory handoff only, root).
+--handoff workstation leaves session and clone management to Workstation.
 No arguments: choose components in the desktop window or terminal.
 --auto uses the saved selection or detects the desktop, without setup questions.
 --interactive also shows the chooser with --root or --source-dir.
@@ -564,7 +571,7 @@ dependencies() {
         if [[ $handoff != tools-only ]]; then
                 command -v sudo >/dev/null || missing+=(sudo)
         fi
-        if [[ $profile != headless && $handoff != tools-only ]]; then
+        if [[ $profile != headless && $handoff != tools-only && $handoff != workstation ]]; then
                 command -v xterm >/dev/null || missing+=(xterm)
         fi
         if (( ! noninteractive )) && [[ $profile == headless ]]; then
@@ -1118,7 +1125,7 @@ linux_install() {
 
         case $profile in auto|headless|desktop|vdi) ;; *) usage >&2; return 2 ;; esac
 
-        case $handoff in tools-only|oem|template) ;; *) usage >&2; return 2 ;; esac
+        case $handoff in tools-only|oem|template|workstation) ;; *) usage >&2; return 2 ;; esac
 
         if (( interactive && noninteractive )) ||
                         [[ $handoff != tools-only && ( $mode != install || ( -n $root && $plan == 0 ) ) ]] ||
@@ -1230,13 +1237,13 @@ linux_install() {
                 fi
         fi
         # Unattended media supplies both the profile and its explicit components.
-        # Do not schedule a desktop finalizer without its desktop and theme assets.
+        # Desktop owns the minimum wallpaper pair. Full Themes is optional.
         if [[ $handoff != tools-only ]]; then
                 local guest_tools=${tools%,tweaks}
 
                 case "$profile:${guest_tools%,templates}:$handoff" in
-                        headless:core:oem|desktop:core,desktop,themes:*|vdi:core,desktop,themes:*) ;;
-                        *) echo 'OEM handoff requires Core for a server or Core, Desktop and Themes for a desktop.' >&2; return 2 ;;
+                        headless:core:oem|desktop:core,desktop:*|vdi:core,desktop:*|desktop:core,desktop,themes:*|vdi:core,desktop,themes:*) ;;
+                        *) echo 'OEM handoff requires Core for a server or Core and Desktop for a desktop.' >&2; return 2 ;;
                 esac
 
         fi
@@ -1347,7 +1354,7 @@ run_selected_setup() {
         if [[ -z $root && -n $tools ]]; then
                 rm -f -- "$state/components-ready"
                 if [[ $handoff != tools-only ]]; then
-                        run_step bash "$live/core/rtd-oem-enable-config.sh" "$profile" "$handoff"
+                        run_step bash "$live/rtd-me.sh.cmd" --prepare-guest "$profile" "$handoff"
                 elif (( ! noninteractive )) && [[ -t 0 ]]; then
                         if (( show_gui )); then stop_splash; else unset DISPLAY WAYLAND_DISPLAY; fi
                         RTD_PROFILE=$profile bash "$live/core/rtd-oem-linux-config.sh"
@@ -1383,6 +1390,76 @@ if [[ $OSTYPE != linux* || ${BASH_VERSINFO[0]} -lt 4 || ( ${BASH_VERSINFO[0]} ==
         echo "RTD Linux requires Bash 4.4 or newer." >&2
         exit 1
 fi
+# Use only the library shipped beside this installed copy. Run these actions
+# outside the installer lock: the picker can later request additional components.
+installed_action() {
+        local BASE_DIR CORE_DIR CONFIG_DIR TEMPLATE_WORKFLOW_CONFIG
+        local TLA_LOWERCASE=rtd TEMPLATE_AUTOFINALIZE_MARKER=/var/lib/rtd/template-autofinalize
+        BASE_DIR=$(dirname "$(readlink -f -- "${BASH_SOURCE[0]}")")
+        CORE_DIR=$BASE_DIR/core
+        CONFIG_DIR=$BASE_DIR/config
+        TEMPLATE_WORKFLOW_CONFIG=$CONFIG_DIR/vm-template-workflow.json
+        local _OEM_DIR=$BASE_DIR _LOGFILE=/var/log/rtd/setup.log
+        source "$CORE_DIR/_rtd_library" "" || return 1
+        library::is_ready || return 1
+
+        case $1 in
+                --login-user) rtd_login::configure_xhost "$HOME/.bashrc" repair ;;
+                --enable-xhost) rtd_login::configure_xhost "$HOME/.bashrc" enable ;;
+                --login-system) rtd_login::system_greeting "${2:-}" ;;
+                --first-desktop) oem::guest_wallpaper ;;
+                --prepare-guest)
+                        (( EUID == 0 )) || return 1
+
+                        case "${2:-}:${3:-}" in
+                                headless:oem|desktop:oem|desktop:template|desktop:workstation|vdi:oem|vdi:template|vdi:workstation) ;;
+                                *) usage >&2; return 2 ;;
+                        esac
+
+                        export RTD_NONINTERACTIVE=1 DEBIAN_FRONTEND=noninteractive
+                        _CONFIG_DIR=$CONFIG_DIR
+                        mkdir -p "$CONFIG_DIR" "$_LOG_DIR" || return 1
+                        _LOGFILE=$_LOG_DIR/setup.log
+                        oem::minimum_software || { write_error "Base CLI installation failed; check $_LOGFILE and the guest repositories."; return 1; }
+
+                        if [[ $2 != headless ]]; then
+                                software::ensure_capability gtk3-python settings-client || return 1
+                                [[ -r $BASE_DIR/wallpaper/Wayland.jpg && -r $BASE_DIR/wallpaper/Wayland-dark.jpg ]] || {
+                                        write_error "Missing Desktop wallpaper pair. Repair the Desktop component."
+                                        return 1
+                                }
+                        fi
+
+                        # Workstation gets desktop networking and greetings, never factory account changes.
+                        rtd_oem_enable::run "$2" "$3"
+                ;;
+                --first-login-oem)
+                        (( EUID != 0 )) || return 1
+                        oem::guest_wallpaper || write_warning "Could not apply the RTD wallpaper."
+                        exec sudo -n --preserve-env=DISPLAY,DBUS_SESSION_BUS_ADDRESS,XAUTHORITY,XDG_RUNTIME_DIR,WAYLAND_DISPLAY \
+                                -H /bin/bash "$CORE_DIR/rtd-oem-linux-config.sh" --oem-login
+                ;;
+                --first-login-workstation|--first-login-bundle-manager)
+                        (( EUID == 0 )) || return 1
+                        export RTD_FIRST_LOGIN=1
+                        oem::guest_software || return 1
+
+                        if [[ $1 == --first-login-workstation ]]; then
+                                exec /bin/bash "$BASE_DIR/modules/oem-bundle-manager.mod/rtd-oem-bundle-manager"
+                        fi
+
+                        exec /bin/bash "$CORE_DIR/rtd-oem-linux-config.sh" "$1"
+                ;;
+        esac
+}
+
+case ${1:-} in
+        --login-user|--enable-xhost|--login-system|--prepare-guest|--first-desktop|--first-login-oem|--first-login-workstation|--first-login-bundle-manager)
+                installed_action "$@"
+                exit $?
+        ;;
+esac
+
 set -eo pipefail
 linux_install "$@"
 exit $?

@@ -20,3 +20,9 @@ For Bash, follow the RTD OEM bundle manager's `#::` banner in Core (`modules/oem
 ### RTD application icons
 
 Every graphical RTD tool must own a distinct, self-contained, transparent 128 × 128 SVG matching the RTD icon family. Use the same artwork for standalone and managed launchers and windows where supported. For modules, declare `Media_files/<command>.svg` in the existing tools descriptor. Do not rely on generic system icons or create a separate icon installer. Check legibility at 24, 48 and 128 pixels on light and dark backgrounds. See [the RTD icon guide](https://github.com/vonschutter/RTD-Core-Admin-Tools/blob/main/docs/ICON_DESIGN.md).
+
+### Suite-wide change review and readability
+
+- Before every change, assess its impact across the RTD suite. Trace callers, shared functions, installers, generated media, update and rollback paths, and standalone and managed applications. Verify affected integrations and document any remaining risk.
+- Document every suite script for a beginner and an AI maintainer. Explain the problem, why this approach was chosen, where the script fits in the architecture, and how inputs, privileges, state and failures pass between components. Explain non-obvious decisions beside the code, not just in the header.
+- In Bash use eight spaces per indentation level, never tabs. Preserve literal formatting inside heredocs and generated file content. Separate loops (including for), case statements and other logical blocks with at least one blank line.

@@ -243,9 +243,42 @@ esac
             self.assertNotIn("Workstation", plan)
 
         self.setup("--auto", "--components", "core", "--handoff", "template", "--plan", status=2)
-        self.setup("--auto", "--components", "desktop", "--handoff", "template", "--plan", status=2)
+        for handoff in ("template", "workstation", "oem"):
+            plan = self.setup("--auto", "--components", "core,desktop", "--profile", "vdi",
+                              "--handoff", handoff, "--plan")
+            self.assertIn("RTD-Desktop-Admin-Tools main", plan)
+            self.assertNotIn("RTD-Themes main", plan)
         self.setup("--auto", "--components", "core", "--handoff", "oem", status=2)
         self.assertFalse(self.root.exists())
+
+    def test_installed_guest_actions_do_not_install_twice_or_reseal_workstation(self):
+        # Run against a tiny isolated library. Never grant privileges or install software.
+        script = self.sources / INSTALLER.name
+        script.write_text(INSTALLER.read_text().replace("(( EUID == 0 )) || return 1", ":"))
+        core = self.sources / "core"
+        core.mkdir()
+        (core / "_rtd_library").write_text('''
+_LOG_DIR=$BASE_DIR/log
+library::is_ready() { :; }
+oem::minimum_software() { echo minimum; }
+software::ensure_capability() { echo "ensure $*"; }
+rtd_oem_enable::run() { echo "prepare $*"; }
+oem::guest_software() { echo "guest $RTD_FIRST_LOGIN"; }
+''')
+        photos = self.sources / "wallpaper"
+        photos.mkdir()
+        for name in ("Wayland.jpg", "Wayland-dark.jpg"):
+            (photos / name).touch()
+        manager = self.sources / "modules/oem-bundle-manager.mod/rtd-oem-bundle-manager"
+        manager.parent.mkdir(parents=True)
+        manager.write_text('echo picker')
+        for profile, mode in (("headless", "oem"), ("desktop", "workstation"), ("vdi", "template")):
+            output = subprocess.check_output(["bash", script, "--prepare-guest", profile, mode], text=True)
+            self.assertEqual(output.count("minimum"), 1)
+            self.assertEqual("gtk3-python" in output, profile != "headless")
+            self.assertIn(f"prepare {profile} {mode}", output)
+        output = subprocess.check_output(["bash", script, "--first-login-workstation"], text=True)
+        self.assertEqual(output.splitlines(), ["guest 1", "picker"])
 
     def test_auto_and_legacy_profiles(self):
         # Compare legacy profile flags with their automatic component selections.

@@ -63,6 +63,7 @@ bash rtd-me.sh.cmd --auto --components all
 | `--profile desktop` or `--profile vdi` | Include both tool repositories and Themes. Use an explicit profile in guests and chroots. |
 | `--noninteractive` | Skip interactive setup, suitable for provisioning and SSH. |
 | `--handoff tools-only` | Noninteractive tools only. Use this when an external builder owns guest verification and shutdown. |
+| `--handoff workstation` | Desktop or VDI only. Prepare the guest; Workstation stages one authorized login, without factory resealing. |
 | `--handoff oem` | Set up login greetings; on desktops also schedule OEM setup. |
 | `--handoff template` | Desktop or VDI only. Schedule supported template finalization; unsupported cases use manual OEM setup. |
 | `--update` | Fetch the current `main` branch of each selected component without replaying first-login workflows. |
@@ -79,11 +80,13 @@ Core generates the late command for preseed, Kickstart and Ubuntu autoinstall. S
 
 ```bash
 bash rtd-me.sh.cmd --auto --components core --profile headless --handoff oem
-bash rtd-me.sh.cmd --auto --components core,desktop,themes --profile desktop --handoff template
-bash rtd-me.sh.cmd --auto --components core,desktop,themes --profile vdi --handoff template
+bash rtd-me.sh.cmd --auto --components core,desktop --profile desktop --handoff workstation
+bash rtd-me.sh.cmd --auto --components core,desktop --profile vdi --handoff template
 ```
 
-For the default **Base command-line tools** bundle, open **OEM Software Bundles → Administration**, or preview it on a server with `rtd-software plan-bundle ADM:_Base_CLI`. To install just this bundle use `sudo rtd-software install-bundle ADM:_Base_CLI`. It includes btop, Vim, 7-Zip, zip, archive readers, SSH and file transfer tools. Installing Core alone does not run the desktop software bundle selection.
+Guest handoffs install **Base command-line tools** before writing the readiness marker. A desktop also gets the Wayland wallpaper pair. On first owner login, the installed Setup applies the wallpaper as the user and checks software as administrator. On GNOME it installs Applications Menu, Dash to Dock, Dash to Panel, Tiling Shell, AppIndicator and Caffeine. Enable the preferred layout after signing out and back in; avoid enabling both docks together. Software Bundles offers Theme Studio Plus! by default and Workstation as an optional extra before normal package selection.
+
+To review **Base command-line tools**, open **OEM Software Bundles → Administration**, or preview it on a server with `rtd-software plan-bundle ADM:_Base_CLI`. To install just this bundle use `sudo rtd-software install-bundle ADM:_Base_CLI`. It includes btop, Vim, 7-Zip, zip, archive readers, SSH and file transfer tools. Installing Core alone does not run the desktop software bundle selection.
 
 ### OEM usability tweaks
 
