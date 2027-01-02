@@ -14,7 +14,7 @@ GOTO :CMDSCRIPT
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 #:: Author(s):	SLS, KLS, NB.  Buffalo Center, IA & Avarua, Cook Islands
-#:: Version:      2.05
+#:: Version:      2.06
 #:: Purpose:      Select and fetch RTD components; coordinate installation and recovery.
 #:: Value:        One workflow for the desktop, unattended guests and updates.
 #::               Live desktop installs refresh launchers as the invoking user.
@@ -30,7 +30,8 @@ GOTO :CMDSCRIPT
 #::               bash /opt/rtd/rtd-me.sh.cmd --login-user  (repair own X11 startup)
 #::               --handoff workstation prepares a guest without factory account changes.
 #::               First login runs desktop preferences as the user, software as root.
-#:: Dependencies: Bash, Git, curl, Python 3 and the selected component installers.
+#:: Dependencies: Bash and a native package manager. Setup installs missing Git,
+#::               curl and Python 3 before fetching the selected components.
 # Check the source at top level: inside a function Bash can report "bash"
 # for stdin. The GUI, privilege handoff and installed copy need a real file.
 if [[ $OSTYPE == linux* && ! -f ${BASH_SOURCE[0]:-} ]]; then
@@ -598,7 +599,22 @@ install_packages() {
                         { apt-get update && apt-get install -y --no-remove --no-install-recommends "$@"; }
         elif command -v dnf >/dev/null; then dnf install -y "$@"
         elif command -v yum >/dev/null; then yum install -y "$@"
-        elif command -v zypper >/dev/null; then zypper --non-interactive install -y "$@"
+        elif command -v zypper >/dev/null; then
+                # Minimal SUSE images may not have Git or a default Python package.
+                # Ask for the interpreter file so Zypper picks the matching version.
+                local pkg packages=()
+
+                for pkg in "$@"; do
+
+                        case $pkg in
+                                git) packages+=(git-core) ;;
+                                python3) packages+=(/usr/bin/python3) ;;
+                                *) packages+=("$pkg") ;;
+                        esac
+
+                done
+
+                zypper --non-interactive install -y "${packages[@]}"
         else echo "Install the following prerequisites: $*" >&2; return 1
         fi
 }

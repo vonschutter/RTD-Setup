@@ -46,6 +46,17 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(result.returncode, status, result.stdout)
         return result.stdout
 
+    def test_suse_bootstrap_uses_native_providers(self):
+        # Only the test Zypper function is visible, never the host package manager.
+        source = INSTALLER.read_text()
+        install = source[source.index("install_packages() {"):source.index("setup_window() {")]
+        output = subprocess.check_output(["bash", "-c", install + """
+PATH=/nonexistent
+zypper() { echo "$*"; }
+install_packages git python3 curl sudo ca-certificates
+"""], text=True)
+        self.assertEqual(output.strip(), "--non-interactive install -y git-core /usr/bin/python3 curl sudo ca-certificates")
+
     def test_progress_only_decorates_interactive_output(self):
         # Exercise the actual progress renderer without opening the picker or installing.
         source = INSTALLER.read_text()
