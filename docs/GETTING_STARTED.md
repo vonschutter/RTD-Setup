@@ -65,7 +65,9 @@ bash rtd-me.sh.cmd --auto --components all
 | `--handoff tools-only` | Noninteractive tools only. Use this when an external builder owns guest verification and shutdown. |
 | `--handoff workstation` | Desktop or VDI only. Prepare the guest; Setup can stage one authorized graphical login, without factory resealing or console autologin. |
 | `--handoff oem` | Set up login greetings; on desktops also schedule OEM setup. |
-| `--handoff template` | Desktop or VDI only. Schedule supported template finalization; unsupported cases use manual OEM setup. |
+| `--handoff template` | Desktop delivery only. Stage OEM sealing for a new owner. Never apply this to an existing personal machine. |
+| `--defer-seal` | Workstation waits until its approved jobs finish, runs `--seal-guest` inside the marked guest, checks the receipt and requests shutdown. |
+| `--handoff server-template` | Core VM Tool only. Finish first boot, keep the server account and power off once. |
 | `--update` | Fetch the current `main` branch of each selected component without replaying first-login workflows. |
 | `--repair` | Replace modified managed files after you have saved your changes. |
 | `--rollback` | Restore the previous installation and registrations without fetching new repositories. |
@@ -80,13 +82,15 @@ Core generates the late command for preseed, Kickstart and Ubuntu autoinstall. S
 
 ```bash
 bash rtd-me.sh.cmd --auto --components core --profile headless --handoff oem
-bash rtd-me.sh.cmd --auto --components core,desktop --profile desktop --handoff workstation --guest-user alice --first-login ubuntu-gnome
-bash rtd-me.sh.cmd --auto --components core,desktop --profile vdi --handoff template
+bash rtd-me.sh.cmd --auto --components core,desktop --profile desktop --handoff workstation --guest-user alice
+bash rtd-me.sh.cmd --auto --components core,desktop --profile vdi --handoff template --guest-user builder
 ```
 
 **Guest accounts:** use `--guest-user NAME` to reuse an installer-created account. Optional `--guest-group GROUP` adds membership without removing existing groups. If cloud-init has not finished, the installed Bash library completes the request at boot. Only use `--create-user` when the OS installer is not creating the account. It creates a missing user with a home, Bash and a locked password; arrange credentials separately. Setup never resets existing passwords or SSH keys.
 
-**First login:** add `--first-login PRESET` (for example `ubuntu-gnome`, `fedora-kde` or `default`) to a workstation handoff. This allows one local graphical sign-in and a privileged Software Bundles window. Keep console access private. For a Workstation template add `--on-clone`: the template and temporary identity-reset boots skip login; the clone must have a different VM UUID. This is not the factory `--handoff template` workflow. Missing options never infer consent for autologin.
+**Normal machines:** keep the configured account and boot normally. Only an explicit `--first-login PRESET` requests a one-time automatic graphical login and privileged Software Bundles. Keep the console private if you opt in. Server installs do not use this option. Server templates shut down without resealing.
+
+**VDI and automatic desktop ISOs:** use the named temporary build account. On supported systems Core prepares the native new-user wizard, frees UID 1000 and locks the builder before delivery. The next boot is for the new owner. The standalone service powers off; Workstation owns shutdown for deferred builds. Check `/var/lib/rtd/vm-template/status.json` and `/var/log/rtd` on error. An unsupported or unconfirmed seal is not a ready image. The older `--on-clone` login option does not seal a template.
 
 Guest handoffs install **Base command-line tools** before writing the readiness marker. A desktop also gets the Wayland wallpaper pair. On first owner login, the installed Setup applies the wallpaper as the user and checks software as administrator. On GNOME it installs Applications Menu, Dash to Dock, Dash to Panel, Tiling Shell, AppIndicator and Caffeine. Enable the preferred layout after signing out and back in; avoid enabling both docks together. Software Bundles offers Theme Studio Plus! by default and Workstation as an optional extra before normal package selection.
 

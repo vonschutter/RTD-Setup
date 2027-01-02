@@ -262,6 +262,21 @@ esac
         self.setup("--auto", "--components", "core", "--handoff", "oem", status=2)
         self.assertFalse(self.root.exists())
 
+    def test_template_policies_are_distinct_from_regular_installs(self):
+        desk = ("--auto", "--components", "core,desktop", "--profile", "vdi", "--handoff", "template")
+        server = ("--auto", "--components", "core", "--profile", "headless")
+        self.assertIn("deferred seal: 1", self.setup(*desk, "--guest-user", "alice", "--defer-seal", "--plan"))
+        self.assertIn("deferred seal: 0", self.setup(*desk, "--guest-user", "alice", "--plan"))
+        plan = self.setup(*server, "--handoff", "server-template", "--plan")
+        self.assertIn("server-template", plan)
+        self.assertNotIn("OEM delivery", plan)
+        for args in ((*desk, "--defer-seal"), (*desk, "--guest-user", "root"),
+                     (*desk, "--guest-user", "alice", "--first-login", "gnome"),
+                     (*server, "--handoff", "oem", "--defer-seal"),
+                     ("--components", "desktop", "--handoff", "server-template")):
+            self.setup(*args, "--plan", status=2)
+        self.assertFalse(self.root.exists())
+
     def test_guest_login_requires_explicit_account_and_safe_handoff(self):
         desk = ("--auto", "--components", "core,desktop", "--profile", "vdi", "--handoff", "workstation")
         server = ("--auto", "--components", "core", "--profile", "headless", "--handoff", "oem")

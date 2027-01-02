@@ -14,7 +14,7 @@ GOTO :CMDSCRIPT
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 #::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 #:: Author(s):	SLS, KLS, NB.  Buffalo Center, IA & Avarua, Cook Islands
-#:: Version:      2.07
+#:: Version:      2.08
 #:: Purpose:      Select and fetch RTD components; coordinate installation and recovery.
 #:: Value:        One workflow for the desktop, unattended guests and updates.
 #::               Live desktop installs refresh launchers as the invoking user.
@@ -33,6 +33,8 @@ GOTO :CMDSCRIPT
 #::               --guest-user alice --guest-group sudo --first-login ubuntu-gnome
 #::               uses the installed account. Only --create-user creates a missing
 #::               account (locked password); never pass credentials in guest options.
+#::               --handoff template --guest-user builder prepares a fresh image
+#::               for a new owner. Never request it on an existing workstation.
 #:: Dependencies: Bash and a native package manager. Setup installs missing Git,
 #::               curl and Python 3 before fetching the selected components.
 # Check the source at top level: inside a function Bash can report "bash"
@@ -96,7 +98,7 @@ usage() {
         cat <<'HELP'
 Usage: bash rtd-me.sh.cmd [--auto|--interactive|--noninteractive]
        [--templates] [--oem-tweaks] [--components core,desktop,themes,templates,tweaks,workstation] [--profile auto|headless|desktop|vdi]
-       [--handoff tools-only|oem|template|workstation] [--update|--repair|--rollback] [--plan]
+       [--handoff tools-only|oem|template|workstation|server-template] [--update|--repair|--rollback] [--plan]
        [--source-dir DIRECTORY] [--root DIRECTORY]
 Installed copy: --login-user | --enable-xhost | --login-system [quotes-file]
 Desktop login: --first-desktop (user), --first-login-workstation or
@@ -109,6 +111,11 @@ with a home and a locked password. Existing passwords and SSH keys are untouched
 --first-login (workstation only) enables one local graphical sign-in and opens
 Software Bundles as administrator. Use a preset like ubuntu-gnome or default.
 --on-clone waits for a new VM UUID. Neither option triggers factory resealing.
+--handoff server-template keeps the configured account and powers off once after boot.
+Template handoff: --handoff template --guest-user BUILDER [--defer-seal]
+On a fresh desktop image only: prepare the native new-user wizard and power
+off at first boot. With --defer-seal, the VM builder calls the installed
+--seal-guest after its scripts, verifies readiness and owns shutdown.
 No arguments: choose components in the desktop window or terminal.
 --auto uses the saved selection or detects the desktop, without setup questions.
 --interactive also shows the chooser with --root or --source-dir.
@@ -582,7 +589,7 @@ dependencies() {
         if [[ $handoff != tools-only ]]; then
                 command -v sudo >/dev/null || missing+=(sudo)
         fi
-        if [[ $profile != headless && $handoff != tools-only && $handoff != workstation ]]; then
+        if [[ $profile != headless && $handoff == oem ]]; then
                 command -v xterm >/dev/null || missing+=(xterm)
         fi
         if (( ! noninteractive )) && [[ $profile == headless ]]; then
@@ -1119,7 +1126,18 @@ guard_setup() {
 validate_guest_options() {
         # The same validation protects plans, installations and direct repair calls.
         # Only simple identifiers may reach account tools or a systemd unit.
-        local profile=$1 handoff=$2 user=$3 group=$4 create=$5 session=$6 clone=$7
+        local profile=$1 handoff=$2 user=$3 group=$4 create=$5 session=$6 clone=$7 deferred=${8:-0}
+        if [[ $handoff == server-template && $profile != headless ]]; then return 2; fi
+
+        if [[ $handoff == template ]]; then
+                [[ $profile == desktop || $profile == vdi ]] || return 2
+                [[ -z $group && -z $session && $create == 0 && $clone == 0 && $deferred =~ ^[01]$ ]] || return 2
+                [[ -n $user || $deferred == 0 ]] || return 2
+                [[ -z $user || ( $user =~ ^[a-z][a-z0-9_-]{0,30}$ && $user != root ) ]] || return 2
+                return 0
+        fi
+
+        [[ $deferred == 0 ]] || return 2
         [[ $create =~ ^[01]$ && $clone =~ ^[01]$ ]] || return 2
         if [[ -z $user ]]; then
                 [[ -z $group && -z $session && $create == 0 && $clone == 0 ]] || return 2
@@ -1140,7 +1158,7 @@ validate_guest_options() {
 
 linux_install() {
         # Stage the Linux components and coordinate installation.
-        local guest_user="" guest_group="" create_user=0 guest_session="" on_clone=0
+        local guest_user="" guest_group="" create_user=0 guest_session="" on_clone=0 defer_seal=0
         local root="" sources="" profile=auto handoff=tools-only mode=install noninteractive=0 plan=0
         local script live state arg show_gui=0 defer_splash=0 step=0 automatic=0 interactive=0
         local requested="" selection="" defaults="" tools="" saved="" gui=0 rc=0 add_templates=0 add_tweaks=0
@@ -1167,6 +1185,7 @@ linux_install() {
                         --create-user) create_user=1 ;;
                         --first-login) guest_session=${1:?missing session preset}; shift ;;
                         --on-clone) on_clone=1 ;;
+                        --defer-seal) defer_seal=1 ;;
                         --handoff) handoff=${1:?missing handoff}; shift; noninteractive=1 ;;
                         --update|--repair|--rollback)
                                 [[ $mode == install ]] || { usage; return 2; }
@@ -1179,7 +1198,7 @@ linux_install() {
 
         case $profile in auto|headless|desktop|vdi) ;; *) usage >&2; return 2 ;; esac
 
-        case $handoff in tools-only|oem|template|workstation) ;; *) usage >&2; return 2 ;; esac
+        case $handoff in tools-only|oem|template|workstation|server-template) ;; *) usage >&2; return 2 ;; esac
 
         if (( interactive && noninteractive )) ||
                         [[ $handoff != tools-only && ( $mode != install || ( -n $root && $plan == 0 ) ) ]] ||
@@ -1290,7 +1309,7 @@ linux_install() {
                         echo 'Selected components conflict with --profile.' >&2; return 2
                 fi
         fi
-        local -a guest_options=("$guest_user" "$guest_group" "$create_user" "$guest_session" "$on_clone")
+        local -a guest_options=("$guest_user" "$guest_group" "$create_user" "$guest_session" "$on_clone" "$defer_seal")
         validate_guest_options "$profile" "$handoff" "${guest_options[@]}" || { usage >&2; return 2; }
 
         # Unattended media supplies both the profile and its explicit components.
@@ -1299,7 +1318,7 @@ linux_install() {
                 local guest_tools=${tools%,tweaks}
 
                 case "$profile:${guest_tools%,templates}:$handoff" in
-                        headless:core:oem|desktop:core,desktop:*|vdi:core,desktop:*|desktop:core,desktop,themes:*|vdi:core,desktop,themes:*) ;;
+                        headless:core:oem|headless:core:server-template|desktop:core,desktop:*|vdi:core,desktop:*|desktop:core,desktop,themes:*|vdi:core,desktop,themes:*) ;;
                         *) echo 'OEM handoff requires Core for a server or Core and Desktop for a desktop.' >&2; return 2 ;;
                 esac
 
@@ -1315,6 +1334,10 @@ linux_install() {
         if (( plan )); then
                 if [[ -n $guest_user ]]; then
                         printf 'Guest account: %s (group: %s, create if missing: %s)\n' "$guest_user" "${guest_group:-unchanged}" "$create_user"
+                fi
+
+                if [[ $handoff == template ]]; then
+                        echo "OEM delivery: native new-user setup (deferred seal: $defer_seal)"
                 fi
 
                 if [[ -n $guest_session ]]; then
@@ -1476,15 +1499,20 @@ installed_action() {
                 --guest-boot) rtd_login::guest_boot "${@:2}" ;;
                 --guest-cleanup) rtd_login::guest_cleanup "${@:2}" ;;
                 --guest-session) rtd_login::guest_session "${@:2}" ;;
+                --finish-server-template) rtd_oem_enable::server_template finish ;;
+                --seal-guest)
+                        (( EUID == 0 )) || return 1
+                        exec /bin/bash "$CORE_DIR/rtd-oem-linux-config.sh" --run-finalization
+                ;;
                 --prepare-guest)
                         (( EUID == 0 )) || return 1
 
                         case "${2:-}:${3:-}" in
-                                headless:oem|desktop:oem|desktop:template|desktop:workstation|vdi:oem|vdi:template|vdi:workstation) ;;
+                                headless:oem|headless:server-template|desktop:oem|desktop:template|desktop:workstation|vdi:oem|vdi:template|vdi:workstation) ;;
                                 *) usage >&2; return 2 ;;
                         esac
 
-                        local -a options=("${4:-}" "${5:-}" "${6:-0}" "${7:-}" "${8:-0}")
+                        local -a options=("${4:-}" "${5:-}" "${6:-0}" "${7:-}" "${8:-0}" "${9:-0}")
                         validate_guest_options "$2" "$3" "${options[@]}" || { usage >&2; return 2; }
                         export RTD_NONINTERACTIVE=1 DEBIAN_FRONTEND=noninteractive
                         _CONFIG_DIR=$CONFIG_DIR
@@ -1500,10 +1528,10 @@ installed_action() {
                                 }
                         fi
 
-                        # Workstation gets desktop networking and greetings, never factory account changes.
-                        rtd_oem_enable::run "$2" "$3" || return 1
-                        if [[ -n ${4:-} ]]; then
-                                rtd_login::stage_guest "${options[@]}" || return 1
+                        # A delivery image must never autologin as its temporary builder.
+                        rtd_oem_enable::run "$2" "$3" "${4:-}" "${9:-0}" || return 1
+                        if [[ $3 != template && -n ${4:-} ]]; then
+                                rtd_login::stage_guest "${options[@]:0:5}" || return 1
                         fi
                 ;;
                 --first-login-oem)
@@ -1527,7 +1555,7 @@ installed_action() {
 }
 
 case ${1:-} in
-        --login-user|--enable-xhost|--login-system|--prepare-guest|--first-desktop|--guest-boot|--guest-cleanup|--guest-session|--first-login-oem|--first-login-workstation|--first-login-bundle-manager)
+        --login-user|--enable-xhost|--login-system|--prepare-guest|--finish-server-template|--seal-guest|--first-desktop|--guest-boot|--guest-cleanup|--guest-session|--first-login-oem|--first-login-workstation|--first-login-bundle-manager)
                 installed_action "$@"
                 exit $?
         ;;
